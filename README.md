@@ -1,4 +1,4 @@
-# Garuda FM27 — Football Management Simulation
+Football Management Simulation
 
 **Garuda FM27** adalah game simulasi manajemen sepak bola berbasis web desktop bergaya *Football Manager (FM27)* yang dibangun dengan **Vue 3**, **TypeScript**, **Tailwind CSS**, dan **Pinia**. Game ini menghadirkan progresi karier **Pelatih / Manajer → Presiden Klub**, piramida kompetisi lengkap di **Indonesia (Asia)** dan **Inggris (Eropa)**, bursa transfer & peminjaman dua arah, akademi pemain muda, serta simulasi matchday interaktif yang berjalan langsung di browser tanpa memerlukan backend.
 

@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 # Garuda FM27
+=======
+Football Management Simulation
+>>>>>>> 2e4fe28eb9fea11510bf181af3af55bf99da73a6
 
 Garuda FM27 adalah game simulasi manajemen sepak bola berbasis web yang berfokus pada karier pelatih/manajer dan kepemimpinan/presiden klub. Aplikasi berjalan sepenuhnya di browser sebagai SPA (*single-page application*), tanpa server backend atau akun pengguna.
 

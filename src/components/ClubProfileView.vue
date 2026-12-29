@@ -179,7 +179,7 @@ const scheduleRows = computed(() => {
     rows.push({
       id: f.id,
       week: f.week,
-      date: calcDate(f.week),
+      date: store.getFixtureExactDate(f),
       isBreak: false,
       competitionName: f.roundName,
       isCup: ['ileague_cup', 'en_fa_cup', 'en_carabao_cup', 'en_community_shield', 'jp_jleague_cup', 'jp_emperors_cup'].includes(f.competition),
@@ -194,7 +194,7 @@ const scheduleRows = computed(() => {
     })
   }
 
-  rows.sort((a, b) => a.week - b.week || (a.isCup ? -1 : 1))
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.week - b.week || (a.isCup ? -1 : 1))
 
   return rows.filter((r) => {
     if (scheduleFilter.value === 'league') return !r.isBreak && r.isLeague
@@ -344,16 +344,6 @@ function nextTab() {
         Skuad U20
       </button>
       <button
-        v-if="hasU19Team"
-        @click="activeTab = 8"
-        :class="[
-          'px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap',
-          activeTab === 8 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200',
-        ]"
-      >
-        Skuad U19
-      </button>
-      <button
         v-if="hasU18Team"
         @click="activeTab = 6"
         :class="[
@@ -371,7 +361,17 @@ function nextTab() {
           activeTab === 7 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200',
         ]"
       >
-        Skuad B
+        Skuad Reserve
+      </button>
+      <button
+        v-if="hasU19Team"
+        @click="activeTab = 8"
+        :class="[
+          'px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap',
+          activeTab === 8 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200',
+        ]"
+      >
+        Skuad U19
       </button>
       <button
         @click="activeTab = 1"
@@ -714,13 +714,13 @@ function nextTab() {
             <div class="flex justify-between py-1 border-b border-slate-800/60">
               <span class="text-slate-400">Fasilitas Latihan</span>
               <span class="text-amber-400 tracking-wider">
-                {{ '★'.repeat(club.trainingFacilities ?? 2) }}<span class="text-slate-700">{{ '☆'.repeat(5 - (club.trainingFacilities ?? 2)) }}</span>
+                {{ '★'.repeat(Math.min(5, Math.max(0, Math.round(club.trainingFacilities ?? 2)))) }}<span class="text-slate-700">{{ '☆'.repeat(5 - Math.min(5, Math.max(0, Math.round(club.trainingFacilities ?? 2)))) }}</span>
               </span>
             </div>
             <div class="flex justify-between py-1">
               <span class="text-slate-400">Fasilitas Akademi</span>
               <span class="text-emerald-400 tracking-wider">
-                {{ '★'.repeat(club.youthAcademy ?? 2) }}<span class="text-slate-700">{{ '☆'.repeat(5 - (club.youthAcademy ?? 2)) }}</span>
+                {{ '★'.repeat(Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}<span class="text-slate-700">{{ '☆'.repeat(5 - Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}</span>
               </span>
             </div>
           </div>

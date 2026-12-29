@@ -4,6 +4,7 @@ import {
   calculateWeeklyWageFromMarketValue,
   computeEuropeAnchorValue,
   computeJapanAnchorValue,
+  computeKoreaAnchorValue,
   computeMoroccoAnchorValue,
   computeSouthAmericaAnchorValue,
   isEuropeanLeague,
@@ -106,6 +107,27 @@ export function estimateMarketValueIdr(
         potential,
         age,
         nationality: opts?.nationality ?? 'Japan',
+        secondaryNationality: opts?.secondaryNationality,
+        secondNationality: opts?.secondNationality,
+        isAcademy: opts?.isAcademy,
+        contractType: opts?.contractType,
+        wageWeeklyIdr: 0,
+      },
+      league
+    )
+  }
+  if (
+    league === 'kr_k_league_1' ||
+    league === 'kr_k_league_2' ||
+    league === 'kr_k3_league' ||
+    league === 'kr_k4_league'
+  ) {
+    return computeKoreaAnchorValue(
+      {
+        overall,
+        potential,
+        age,
+        nationality: opts?.nationality ?? 'South Korea',
         secondaryNationality: opts?.secondaryNationality,
         secondNationality: opts?.secondNationality,
         isAcademy: opts?.isAcademy,
@@ -237,13 +259,57 @@ export function isGenericFallbackGeneratedName(name: string, nationality: string
   return INTERNATIONAL_FALLBACK_FIRST_SET.has(parts[0]!) && INTERNATIONAL_FALLBACK_LAST_SET.has(parts[1]!)
 }
 
+const usedFullNames = new Set<string>()
+
+export function normalizePlayerFullName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+export function resetUsedPlayerNames(existingNames?: Iterable<string>): void {
+  usedFullNames.clear()
+  if (!existingNames) return
+  for (const name of existingNames) {
+    if (name) usedFullNames.add(normalizePlayerFullName(name))
+  }
+}
+
+export function registerUsedPlayerName(name: string): void {
+  if (name) usedFullNames.add(normalizePlayerFullName(name))
+}
+
 export function generatePlayerNameByNationality(nationality: string): string {
   const key = (nationality || '').trim()
-  if (key.toLowerCase() === 'indonesia' || key.toLowerCase() === 'idn' || key.toLowerCase() === 'id') {
-    return `${pick(INDONESIAN_FIRST_NAMES)} ${pick(INDONESIAN_LAST_NAMES)}`
+  const lower = key.toLowerCase()
+  const isIndo = lower === 'indonesia' || lower === 'idn' || lower === 'id'
+  const pool = isIndo
+    ? { first: INDONESIAN_FIRST_NAMES, last: INDONESIAN_LAST_NAMES }
+    : resolveNamePoolForNationality(key)
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = `${pick(pool.first)} ${pick(pool.last)}`
+    const norm = normalizePlayerFullName(candidate)
+    if (!usedFullNames.has(norm)) {
+      usedFullNames.add(norm)
+      return candidate
+    }
   }
-  const pool = resolveNamePoolForNationality(key)
-  return `${pick(pool.first)} ${pick(pool.last)}`
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const f1 = pick(pool.first)
+    const l1 = pick(pool.last)
+    const l2 = pick(pool.last)
+    const candidate =
+      l1 !== l2 ? `${f1} ${l1} ${l2}` : `${f1} ${pick(pool.first)} ${l1}`
+    const norm = normalizePlayerFullName(candidate)
+    if (!usedFullNames.has(norm)) {
+      usedFullNames.add(norm)
+      return candidate
+    }
+  }
+
+  const fallback = `${pick(pool.first)} ${pick(pool.last)}`
+  usedFullNames.add(normalizePlayerFullName(fallback))
+  return fallback
 }
 
 const SECONDARY_POS_MAP: Record<PositionCode, PositionCode[]> = {
@@ -359,16 +425,59 @@ export function createGeneratedPlayer(
   const isBrazilian = league.startsWith('br_')
   const isItalian = league.startsWith('it_')
   const isGerman = league.startsWith('de_')
+  const isFrench = league.startsWith('fr_')
+  const isDutch = league.startsWith('nl_')
+  const isKorean = league.startsWith('kr_')
   const isSaudi = league.startsWith('sa_')
   const isMorocco = league.startsWith('ma_')
   const isArgentina = league.startsWith('ar_')
   const rep = club?.reputation ?? 64
   const age = options?.age ?? (club?.isReserveTeam ? randomInt(18, 22) : randomInt(18, 33))
-  const nationality = options?.nationality ?? (isJapanese ? 'Japan' : isSpanish ? 'Spain' : isBrazilian ? 'Brazil' : isItalian ? 'Italy' : isGerman ? 'Germany' : isSaudi ? 'Saudi Arabia' : isMorocco ? 'Morocco' : isArgentina ? 'Argentina' : 'Indonesia')
+  const nationality = options?.nationality ?? (isJapanese ? 'Japan' : isKorean ? 'South Korea' : isSpanish ? 'Spain' : isBrazilian ? 'Brazil' : isItalian ? 'Italy' : isGerman ? 'Germany' : isFrench ? 'France' : isDutch ? 'Netherlands' : isSaudi ? 'Saudi Arabia' : isMorocco ? 'Morocco' : isArgentina ? 'Argentina' : 'Indonesia')
   let baseOverall = options?.overall
   if (baseOverall === undefined) {
     if (isEnglish) {
       baseOverall = clamp(rep - 7 + randomInt(-4, 6), 46, 82)
+    } else if (isFrench) {
+      const foreignBoost = nationality !== 'France' ? randomInt(1, 3) : 0
+      const youthOffset = age <= 20 ? -randomInt(2, 5) : 0
+      if (league === 'fr_ligue_1') {
+        if (club?.id === 'fr-psg') {
+          baseOverall = clamp(rep - 7 + randomInt(-4, 4) + foreignBoost + youthOffset, 75, 89)
+        } else {
+          baseOverall = clamp(rep - 7 + randomInt(-4, 4) + foreignBoost + youthOffset, 68, 82)
+        }
+      } else if (league === 'fr_ligue_2') {
+        baseOverall = clamp(rep - 4 + randomInt(-3, 4) + foreignBoost + youthOffset, 60, 74)
+      } else if (league === 'fr_ligue_3') {
+        baseOverall = clamp(rep - 3 + randomInt(-3, 4) + youthOffset, 53, 66)
+      } else {
+        baseOverall = clamp(rep - 3 + randomInt(-3, 4) + youthOffset, 46, 59)
+      }
+    } else if (isDutch) {
+      const foreignBoost = nationality !== 'Netherlands' ? randomInt(1, 3) : 0
+      const youthOffset = age <= 20 ? -randomInt(2, 5) : 0
+      if (league === 'nl_eredivisie') {
+        baseOverall = clamp(rep - 6 + randomInt(-4, 4) + foreignBoost + youthOffset, 65, 84)
+      } else if (league === 'nl_eerste_divisie') {
+        baseOverall = clamp(rep - 4 + randomInt(-3, 4) + foreignBoost + youthOffset, 57, 72)
+      } else if (league === 'nl_tweede_divisie') {
+        baseOverall = clamp(rep - 3 + randomInt(-3, 4) + youthOffset, 49, 63)
+      } else {
+        baseOverall = clamp(rep - 14 + randomInt(-3, 4), 48, 66)
+      }
+    } else if (isKorean) {
+      const foreignBoost = nationality !== 'South Korea' ? randomInt(1, 4) : 0
+      const youthOffset = age <= 20 ? -randomInt(2, 5) : 0
+      if (league === 'kr_k_league_1') {
+        baseOverall = clamp(rep - 11 + randomInt(-4, 4) + foreignBoost + youthOffset, 55, 76)
+      } else if (league === 'kr_k_league_2') {
+        baseOverall = clamp(rep - 8 + randomInt(-3, 4) + foreignBoost + youthOffset, 53, 70)
+      } else if (league === 'kr_k3_league') {
+        baseOverall = clamp(rep - 4 + randomInt(-3, 3) + youthOffset, 48, 61)
+      } else {
+        baseOverall = clamp(rep - 4 + randomInt(-3, 3) + youthOffset, 44, 56)
+      }
     } else if (isSpanish || isItalian || isGerman) {
       const home = isItalian ? 'Italy' : isGerman ? 'Germany' : 'Spain'
       const foreignBoost = nationality !== home ? randomInt(1, 3) : 0
@@ -447,7 +556,7 @@ export function createGeneratedPlayer(
   const overall = computeOverall(attrs)
   const potential = isEnglish
     ? clamp(age <= 22 ? overall + randomInt(5, 14) : age <= 26 ? overall + randomInt(1, 5) : overall, overall, 92)
-    : isSpanish || isItalian
+    : isSpanish || isItalian || isFrench
       ? clamp(age <= 22 ? overall + randomInt(5, 14) : age <= 26 ? overall + randomInt(1, 5) : overall, overall, 91)
       : isBrazilian
         ? clamp(age <= 22 ? overall + randomInt(5, 13) : age <= 26 ? overall + randomInt(1, 5) : overall, overall, 88)
@@ -537,6 +646,13 @@ const TARGET_TEMPLATE_POSITIONS: PositionCode[] = [
 
 export function generateInitialPlayers(clubs: Club[]): Player[] {
   idCounter = 1
+  if (usedFullNames.size === 0) {
+    resetUsedPlayerNames(REAL_PLAYERS_SEED.map((s) => s.name))
+  } else {
+    for (const s of REAL_PLAYERS_SEED) {
+      registerUsedPlayerName(s.name)
+    }
+  }
   const clubMap = new Map(clubs.map((c) => [c.id, c]))
   const allPlayers: Player[] = []
   const usedNumbersPerClub = new Map<string, Set<number>>()
@@ -637,16 +753,22 @@ export function generateInitialPlayers(clubs: Club[]): Player[] {
     const isBrazilian = club.league.startsWith('br_')
     const isItalian = club.league.startsWith('it_')
     const isGerman = club.league.startsWith('de_')
+    const isFrench = club.league.startsWith('fr_')
+    const isDutch = club.league.startsWith('nl_')
+    const isKorean = club.league.startsWith('kr_')
     const isSaudi = club.league.startsWith('sa_')
     const isMorocco = club.league.startsWith('ma_')
     const isArgentina = club.league.startsWith('ar_')
     const isEnglishSemiPro = club.league === 'en_national_league' || club.league === 'en_national_league_north' || club.league === 'en_national_league_south'
     const isJpSemiPro = club.league === 'jp_jfl'
     const isEsSemiPro = club.league === 'es_primera_fed_g1' || club.league === 'es_primera_fed_g2'
+    const isFrSemiPro = club.league === 'fr_national_1'
+    const isNlSemiPro = club.league === 'nl_tweede_divisie'
+    const isKrSemiPro = club.league === 'kr_k3_league' || club.league === 'kr_k4_league'
     const isItSerieC = club.league.startsWith('it_serie_c_')
     const isDeLiga3 = club.league === 'de_3_liga'
     const existing = allPlayers.filter((p) => p.clubId === club.id && !p.isAcademy)
-    const targetSize = isEnglishSemiPro || isJpSemiPro || isEsSemiPro || isItSerieC || isDeLiga3 || club.isReserveTeam ? 20 : isMorocco ? 26 : isEnglish || isJapanese || isSpanish || isBrazilian || isItalian || isGerman || isSaudi || isArgentina ? 22 : Math.min(MAX_SQUAD_SIZE, randomInt(22, 25))
+    const targetSize = isEnglishSemiPro || isJpSemiPro || isEsSemiPro || isFrSemiPro || isNlSemiPro || isKrSemiPro || isItSerieC || isDeLiga3 || club.isReserveTeam ? 20 : isMorocco ? 26 : isEnglish || isJapanese || isSpanish || isBrazilian || isItalian || isGerman || isFrench || isDutch || isKorean || isSaudi || isArgentina ? 22 : Math.min(MAX_SQUAD_SIZE, randomInt(22, 25))
 
     // Check which positions we already have
     const existingPositions = existing.map((p) => p.position)
@@ -657,14 +779,28 @@ export function generateInitialPlayers(clubs: Club[]): Player[] {
     }
 
     let currentCount = existing.length
-    const homeNat = isEnglish ? 'England' : isJapanese ? 'Japan' : isSpanish ? 'Spain' : isBrazilian ? 'Brazil' : isItalian ? 'Italy' : isGerman ? 'Germany' : isSaudi ? 'Saudi Arabia' : isMorocco ? 'Morocco' : isArgentina ? 'Argentina' : 'Indonesia'
+    const homeNat = isEnglish ? 'England' : isJapanese ? 'Japan' : isKorean ? 'South Korea' : isSpanish ? 'Spain' : isBrazilian ? 'Brazil' : isItalian ? 'Italy' : isGerman ? 'Germany' : isFrench ? 'France' : isDutch ? 'Netherlands' : isSaudi ? 'Saudi Arabia' : isMorocco ? 'Morocco' : isArgentina ? 'Argentina' : 'Indonesia'
     let foreignAdded = existing.filter((p) => p.nationality !== homeNat).length
-    const maxForeign = isEnglishSemiPro || isEsSemiPro || isItSerieC || isDeLiga3 || club.isReserveTeam
+    const maxForeign = club.id === 'kr-gimcheon' || (isKorean && club.isReserveTeam)
+      ? 0
+      : isEnglishSemiPro || isEsSemiPro || isFrSemiPro || isNlSemiPro || isKrSemiPro || isItSerieC || isDeLiga3 || club.isReserveTeam
       ? 2
       : isEnglish
         ? 8
         : isSpanish || isItalian || isGerman
           ? 7
+          : isFrench
+            ? club.league === 'fr_ligue_1'
+              ? 7
+              : 5
+          : isDutch
+            ? club.league === 'nl_eredivisie'
+              ? 7
+              : 4
+          : isKorean
+            ? club.league === 'kr_k_league_1'
+              ? 5
+              : 4
           : isSaudi
             ? club.league === 'sa_pro_league'
               ? 8
@@ -734,10 +870,22 @@ export function generateInitialPlayers(clubs: Club[]): Player[] {
             ? shouldBeForeign
               ? pick(['Argentina', 'Uruguay', 'Colombia', 'Paraguay', 'Chile', 'Portugal', 'Spain'])
               : 'Brazil'
-            : isJapanese
+            : isFrench
+            ? shouldBeForeign
+              ? pick(['Senegal', 'Ivory Coast', 'Mali', 'Cameroon', 'Morocco', 'Algeria', 'Tunisia', 'Belgium', 'Portugal', 'Spain', 'Italy', 'Brazil'])
+              : 'France'
+            : isDutch
+            ? shouldBeForeign
+              ? pick(['Belgium', 'Germany', 'Denmark', 'Sweden', 'Norway', 'Morocco', 'Suriname', 'Indonesia', 'Brazil', 'Spain'])
+              : 'Netherlands'
+          : isJapanese
             ? shouldBeForeign
               ? pick(['Brazil', 'South Korea', 'Australia', 'Thailand', 'Spain', 'Netherlands', 'Germany'])
               : 'Japan'
+          : isKorean
+            ? shouldBeForeign
+              ? pick(['Brazil', 'Japan', 'Australia', 'Thailand', 'Indonesia', 'Vietnam', 'Sweden', 'Serbia'])
+              : 'South Korea'
             : shouldBeForeign
               ? pick(['Brazil', 'Japan', 'Netherlands', 'South Korea', 'Argentina', 'Portugal', 'Nigeria'])
               : 'Indonesia'
@@ -775,7 +923,7 @@ export function generateInitialPlayers(clubs: Club[]): Player[] {
     assignBestStarters(clubPlayersList, club.formation, club.league)
 
     // Generate initial Youth Academy prospects (isAcademy: true)
-    const acadTotal = club.isReserveTeam ? 0 : isEnglishSemiPro || isJpSemiPro || isEsSemiPro || isItSerieC ? 1 : isEnglish || isJapanese || isSpanish || isBrazilian || isItalian || isGerman || isSaudi || isMorocco ? 2 : 5
+    const acadTotal = club.isReserveTeam ? 0 : isEnglishSemiPro || isJpSemiPro || isEsSemiPro || isFrSemiPro || isNlSemiPro || isKrSemiPro || isItSerieC || isDeLiga3 ? 1 : isEnglish || isJapanese || isSpanish || isBrazilian || isItalian || isGerman || isFrench || isDutch || isKorean || isArgentina || isSaudi || isMorocco ? 2 : 5
     for (let a = 0; a < acadTotal; a++) {
       const acad = generateAcademyRegen(club, '2026-07-01')
       acad.age = randomInt(15, 18)
@@ -1150,42 +1298,76 @@ export function generateAcademyRegen(club: Club, seasonStartDate: string): Playe
   const isSpanish = club.league.startsWith('es_')
   const isItalian = club.league.startsWith('it_')
   const isGerman = club.league.startsWith('de_')
+  const isFrench = club.league.startsWith('fr_')
+  const isDutch = club.league.startsWith('nl_')
+  const isKorean = club.league.startsWith('kr_')
   const isBrazilian = club.league.startsWith('br_')
+  const isArgentina = club.league.startsWith('ar_')
   const isSaudi = club.league.startsWith('sa_')
   const isMorocco = club.league.startsWith('ma_')
   const baseOvr = isEnglish
     ? clamp(club.reputation - 20 + academyStars * 2 + randomInt(0, 6), 45, 70)
+    : isDutch
+      ? clamp(club.reputation - 20 + academyStars * 2 + randomInt(0, 5), 40, 66)
     : isJapanese
+      ? clamp(club.reputation - 20 + academyStars * 2 + randomInt(0, 5), 38, 62)
+    : isKorean
       ? clamp(club.reputation - 20 + academyStars * 2 + randomInt(0, 5), 38, 62)
       : club.league === 'super_league'
         ? clamp(44 + academyStars * 2 + randomInt(-2, 4), 42, 56)
         : club.league === 'championship'
           ? clamp(38 + academyStars * 2 + randomInt(-2, 3), 36, 48)
           : clamp(32 + Math.round(academyStars * 1.5) + randomInt(-2, 3), 30, 42)
-  const homeNat = isEnglish
-    ? 'England'
-    : isJapanese
-      ? 'Japan'
-      : isSpanish
-        ? 'Spain'
-        : isItalian
-          ? 'Italy'
-          : isGerman
-            ? 'Germany'
-            : isBrazilian
-              ? 'Brazil'
-              : isSaudi
-                ? 'Saudi Arabia'
-                : isMorocco
-                  ? 'Morocco'
-                  : 'Indonesia'
+  let dutchSecondNat: string | undefined
+  let homeNat: string
+  if (isDutch) {
+    const roll = Math.random()
+    if (roll < 0.8) {
+      homeNat = 'Netherlands'
+    } else if (roll < 0.88) {
+      homeNat = 'Netherlands'
+      dutchSecondNat = 'Indonesia'
+    } else {
+      homeNat = pick(['Suriname', 'Morocco', 'Turkey', 'Belgium', 'Germany'])
+    }
+  } else {
+    homeNat = isEnglish
+      ? 'England'
+      : isJapanese
+        ? 'Japan'
+        : isSpanish
+          ? 'Spain'
+          : isItalian
+            ? 'Italy'
+            : isGerman
+              ? 'Germany'
+              : isFrench
+                ? 'France'
+                : isKorean
+                  ? 'South Korea'
+                  : isBrazilian
+                  ? 'Brazil'
+                  : isArgentina
+                    ? 'Argentina'
+                    : isSaudi
+                      ? 'Saudi Arabia'
+                      : isMorocco
+                        ? 'Morocco'
+                        : 'Indonesia'
+  }
   const regen = createGeneratedPlayer(club, pos, {
     age: randomInt(16, 18),
     overall: baseOvr,
     nationality: homeNat,
     seasonStartDate,
   })
-  assignDualNationalityIfEligible(regen, getDualNationalityProbability(club, regen.age, true))
+  if (dutchSecondNat) {
+    regen.secondaryNationality = dutchSecondNat
+    regen.secondNationality = dutchSecondNat
+    regen.hasEuPassport = true
+  } else {
+    assignDualNationalityIfEligible(regen, getDualNationalityProbability(club, regen.age, true))
+  }
 
   // Youth Academy star rating controls Potential Overall
   if (isEnglish) {
@@ -2047,6 +2229,101 @@ export function generateAllGermanU19Players(u19Teams: Club[], seasonStartDate = 
   const all: Player[] = []
   for (const team of u19Teams) {
     all.push(...generateGermanU19TeamPlayers(team, seasonStartDate))
+  }
+  return all
+}
+
+export function generateFrenchU19TeamPlayers(u19Team: Club, seasonStartDate = '2026-07-18'): Player[] {
+  const squad: Player[] = []
+  const usedNums = new Set<number>()
+  const total = randomInt(18, 22)
+  const positions: PositionCode[] = (
+    [
+      'GK', 'GK',
+      'CB', 'CB', 'CB', 'LB', 'RB', 'CB',
+      'DM', 'CM', 'CM', 'AM', 'CM', 'WM',
+      'LW', 'RW', 'ST', 'ST',
+      'LB', 'CM', 'ST', 'GK',
+    ] as PositionCode[]
+  ).slice(0, total)
+
+  positions.forEach((pos, idx) => {
+    const age = randomInt(16, 19)
+    const nationality = Math.random() < 0.84 ? 'France' : pick(['Senegal', 'Ivory Coast', 'Mali', 'Morocco', 'Algeria', 'Belgium', 'Portugal', 'Spain'])
+    const targetOvr = idx < 2 ? randomInt(50, 56) : idx < 7 ? randomInt(47, 52) : randomInt(42, 48)
+    let num = pos === 'GK' ? (idx === 0 ? 1 : 22) : idx + 2
+    while (usedNums.has(num)) num += 1
+    usedNums.add(num)
+
+    const player = createGeneratedPlayer(u19Team, pos, {
+      age,
+      overall: targetOvr,
+      nationality,
+      squadNumber: num,
+      seasonStartDate,
+    })
+
+    if (player.overall > 57) {
+      const over = player.overall - 57
+      for (const k of Object.keys(player.attributes)) {
+        player.attributes[k] = clamp((player.attributes[k] ?? 50) - over, 30, 68)
+      }
+      player.overall = Math.min(57, computeOverall(player.attributes))
+    } else if (player.overall < 42) {
+      const under = 42 - player.overall
+      for (const k of Object.keys(player.attributes)) {
+        player.attributes[k] = clamp((player.attributes[k] ?? 42) + under, 30, 64)
+      }
+      player.overall = Math.max(42, computeOverall(player.attributes))
+    }
+
+    player.potential = clamp(player.overall + randomInt(14, 28), player.overall + 8, 87)
+    const hasProContract = idx === 0 || (idx === 2 && Math.random() < 0.5)
+    if (hasProContract) {
+      player.contractType = 'pro'
+      player.squadStatus = 'Kontrak Profesional'
+    } else {
+      player.contractType = Math.random() < 0.5 ? 'academy' : 'uncontracted'
+      player.squadStatus = player.contractType === 'academy' ? 'Kontrak Akademi' : 'Belum Dikontrak'
+      player.wageWeeklyIdr = 0
+    }
+
+    const val = computeEuropeAnchorValue(player.overall, player.potential, player.age, 'fr_national_u19')
+    player.marketValueIdr = clamp(val, 350_000_000, 14_000_000_000)
+    if (hasProContract) {
+      player.wageWeeklyIdr = calculateWeeklyWageFromMarketValue(player.marketValueIdr, {
+        age: player.age,
+        clubReputation: u19Team.reputation,
+        isReserveTeam: true,
+      })
+    }
+    player.previousMarketValueIdr = player.marketValueIdr
+    player.marketValueHistory = [
+      {
+        date: seasonStartDate,
+        periodLabel: 'Awal Musim 2026/2027',
+        valueIdr: player.marketValueIdr,
+        clubName: u19Team.name,
+        age: player.age,
+      },
+    ]
+    player.releaseClauseIdr = Math.max(120_000_000, Math.round((player.marketValueIdr * 1.45) / 10_000_000) * 10_000_000)
+    player.isU18Team = true
+    player.isAcademy = false
+    player.isHomegrown = true
+    player.isClubTrained = true
+    player.clubId = u19Team.id
+    squad.push(player)
+  })
+
+  assignBestStarters(squad, u19Team.formation ?? '4-3-3', 'fr_national_u19')
+  return squad
+}
+
+export function generateAllFrenchU19Players(u19Teams: Club[], seasonStartDate = '2026-07-18'): Player[] {
+  const all: Player[] = []
+  for (const team of u19Teams) {
+    all.push(...generateFrenchU19TeamPlayers(team, seasonStartDate))
   }
   return all
 }

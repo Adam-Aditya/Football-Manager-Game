@@ -4,6 +4,7 @@ import CareerSetupModal from './components/CareerSetupModal.vue'
 import ClubBadge from './components/ClubBadge.vue'
 import CountryFlag from './components/CountryFlag.vue'
 import ClubProfileView from './components/ClubProfileView.vue'
+import NationalTeamProfileView from './components/NationalTeamProfileView.vue'
 import CompetitionsView from './components/CompetitionsView.vue'
 import DashboardView from './components/DashboardView.vue'
 import EndOfSeasonModal from './components/EndOfSeasonModal.vue'
@@ -19,7 +20,7 @@ import TransferMarketView from './components/TransferMarketView.vue'
 import TransferNegotiationModal from './components/TransferNegotiationModal.vue'
 import { useGameStore } from './stores/gameStore'
 import type { CompetitionType } from './types/game'
-import { formatMoney, getLeagueLabel } from './utils/formatters'
+import { formatClubStatus, formatMoney, getLeagueLabel } from './utils/formatters'
 import {
   LayoutDashboard,
   Users,
@@ -95,6 +96,7 @@ function selectTab(tab: NavTab) {
   activeTab.value = tab
   viewedClubId.value = null
   viewedPlayerId.value = null
+  viewedNationId.value = null
   initialCompTarget.value = null
 }
 
@@ -118,8 +120,21 @@ function openClubProfile(clubId: string) {
     }
     clubProfileOriginTab.value = activeTab.value
     viewedPlayerId.value = null
+    viewedNationId.value = null
     viewedClubId.value = clubId
   }
+}
+
+const viewedNationId = ref<string | null>(null)
+
+function openNationProfile(nationalTeamId: string) {
+  viewedPlayerId.value = null
+  viewedClubId.value = null
+  viewedNationId.value = nationalTeamId
+}
+
+function backFromNationProfile() {
+  viewedNationId.value = null
 }
 
 function backFromClubProfile() {
@@ -219,7 +234,7 @@ function handleReset() {
                     : 'bg-amber-500/15 text-amber-300 border-amber-500/30',
                 ]"
               >
-                {{ store.userClub.clubStatus }}
+                {{ formatClubStatus(store.userClub.clubStatus) }}
               </span>
             </div>
           </div>
@@ -357,6 +372,13 @@ function handleReset() {
           @viewPlayer="openPlayerProfile"
           @viewClub="openClubProfile"
         />
+        <NationalTeamProfileView
+          v-else-if="viewedNationId"
+          :nationalTeamId="viewedNationId"
+          @back="backFromNationProfile"
+          @viewPlayer="openPlayerProfile"
+          @viewClub="openClubProfile"
+        />
         <DashboardView
           v-else-if="activeTab === 'dashboard'"
           @openMatchResult="showMatchModal = true"
@@ -374,22 +396,12 @@ function handleReset() {
           @viewClub="openClubProfile"
           @advance="selectTab('dashboard')"
         />
-        <CompetitionsView
-          v-else-if="activeTab === 'competitions'"
-          :initialCompetition="initialCompTarget"
-          @viewClub="openClubProfile"
-          @viewPlayer="openPlayerProfile"
-        />
-        <TransferMarketView
-          v-else-if="activeTab === 'transfers'"
-          @viewClub="openClubProfile"
-          @viewPlayer="openPlayerProfile"
-        />
         <PresidentEconomyView v-else-if="activeTab === 'president'" />
         <JobCenterView
           v-else-if="activeTab === 'jobs'"
           @hired="selectTab('dashboard')"
           @viewClub="openClubProfile"
+          @viewNation="openNationProfile"
           @openInbox="selectTab('dashboard')"
         />
         <NationalTeamView
@@ -398,6 +410,20 @@ function handleReset() {
         />
         <PlayerPoolView
           v-else-if="activeTab === 'player_pool'"
+          @viewPlayer="openPlayerProfile"
+        />
+        <CompetitionsView
+          v-if="activeTab === 'competitions'"
+          v-show="!viewedPlayerId && !viewedClubId && !viewedNationId"
+          :initialCompetition="initialCompTarget"
+          @viewClub="openClubProfile"
+          @viewPlayer="openPlayerProfile"
+          @viewNation="openNationProfile"
+        />
+        <TransferMarketView
+          v-if="activeTab === 'transfers'"
+          v-show="!viewedPlayerId && !viewedClubId && !viewedNationId"
+          @viewClub="openClubProfile"
           @viewPlayer="openPlayerProfile"
         />
       </main>

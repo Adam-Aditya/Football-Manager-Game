@@ -8,7 +8,6 @@ import { JLEAGUE_CUP_ROUNDS, EMPERORS_CUP_ROUNDS } from '../utils/japaneseCupEng
 import { SUPERCOPA_ROUNDS, COPA_DEL_REY_ROUNDS } from '../utils/spanishCupEngine'
 import { SUPERCOPA_BR_ROUNDS, COPA_DO_BRASIL_ROUNDS } from '../utils/brazilianCupEngine'
 import { computePromediosTable, computeTablaAnualStandings } from '../utils/argentinaCupEngine'
-import { getPositionBadgeClass } from '../utils/formatters'
 import { getCalendarDateForWeek } from '../utils/scheduleEngine'
 import { isEflOrBelowLeague, isEnglishHomegrownLeague, isGermanLeague, isItalyLeague, isSpanishNonEuLeague } from '../utils/leagueRegulations'
 import ClubBadge from './ClubBadge.vue'
@@ -16,6 +15,7 @@ import CountryFlag from './CountryFlag.vue'
 import ILeagueCupView from './ILeagueCupView.vue'
 import CompetitionPlayerStatsView from './CompetitionPlayerStatsView.vue'
 import SeasonAwardsView from './SeasonAwardsView.vue'
+import IntlTournamentAwardsView from './IntlTournamentAwardsView.vue'
 import {
   ArrowLeft,
   ChevronLeft,
@@ -24,7 +24,6 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  X,
   BarChart3,
   Trophy,
 } from 'lucide-vue-next'
@@ -36,6 +35,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'viewClub', clubId: string): void
   (e: 'viewPlayer', playerId: string): void
+  (e: 'viewNation', nationalTeamId: string): void
 }>()
 
 const store = useGameStore()
@@ -62,6 +62,15 @@ type ViewMode =
   | 'germany'
   | 'germany_detail'
   | 'germany_cup_detail'
+  | 'france'
+  | 'france_detail'
+  | 'france_cup_detail'
+  | 'netherlands'
+  | 'netherlands_detail'
+  | 'netherlands_cup_detail'
+  | 'south_korea'
+  | 'south_korea_detail'
+  | 'south_korea_cup_detail'
   | 'saudi'
   | 'saudi_detail'
   | 'saudi_cup_detail'
@@ -244,7 +253,7 @@ const rootRows = computed(() => {
       name: 'Asia',
       scope: 'Regional (AFC)',
       category: 'Negara & Kompetisi Asia',
-      participants: '3 Negara (Indonesia, Jepang & Arab Saudi)',
+      participants: '4 Negara',
       season: store.seasonLabel,
       status: store.seasonFinished ? 'Selesai' : 'Berjalan',
     },
@@ -298,6 +307,14 @@ function openEuropeEntry(entry: RegionCompetitionEntry) {
   }
   if (entry.id === 'germany') {
     viewMode.value = 'germany'
+    return
+  }
+  if (entry.id === 'france') {
+    viewMode.value = 'france'
+    return
+  }
+  if (entry.id === 'netherlands') {
+    viewMode.value = 'netherlands'
     return
   }
   selectedEuropeEntry.value = entry
@@ -638,6 +655,431 @@ function getGermanyZoneClass(idx: number): string {
     if (idx === 2) return 'border-l-4 border-l-sky-500'
   } else if (comp.startsWith('de_u19_')) {
     if (idx < 4) return 'border-l-4 border-l-emerald-500'
+  }
+  return ''
+}
+
+// ==================== PRANCIS (4 KASTA SENIOR + U19 + 2 PIALA DOMESTIK) ====================
+type FrenchLeagueUiKey = 'fr_ligue_1' | 'fr_ligue_2' | 'fr_ligue_3' | 'fr_national_1' | 'fr_national_u19'
+type FrenchCupUiKey = 'fr_coupe_de_france' | 'fr_trophee_des_champions'
+type FrenchNational1Tab = 'fr_national_1_a' | 'fr_national_1_b' | 'fr_national_1_c'
+type FrenchU19Tab = 'fr_u19_a' | 'fr_u19_b' | 'fr_u19_c' | 'fr_u19_d' | 'fr_u19_ko'
+const selectedFrenchLeague = ref<FrenchLeagueUiKey>('fr_ligue_1')
+const selectedFrenchN1Tab = ref<FrenchNational1Tab>('fr_national_1_a')
+const selectedFrenchU19Tab = ref<FrenchU19Tab>('fr_u19_a')
+const activeFrenchCompetition = computed<CompetitionType>(() => {
+  if (selectedFrenchLeague.value === 'fr_national_1') return selectedFrenchN1Tab.value
+  if (selectedFrenchLeague.value === 'fr_national_u19') return selectedFrenchU19Tab.value
+  return selectedFrenchLeague.value
+})
+const selectedFrenchCup = ref<FrenchCupUiKey>('fr_coupe_de_france')
+const franceDetailSection = ref<'standings' | 'schedule' | 'player_stats' | 'awards'>('standings')
+const franceScheduleFilter = ref<'all' | 'upcoming' | 'played'>('all')
+const franceMatchdayFilter = ref<number | 'all'>('all')
+const franceCupSection = ref<'bracket' | 'schedule' | 'player_stats' | 'awards'>('bracket')
+const selectedFranceCupRound = ref<string>('qual')
+
+const franceLeagueRows = computed(() => [
+  { id: 'fr_ligue_1' as FrenchLeagueUiKey, icon: '👑', name: 'Ligue 1', statusComp: 'Profesional', participants: '18 Klub', info: '34 Laga • Juara (1) • Barrage Degradasi (16) • Degradasi 17–18 ke Ligue 2', season: store.seasonLabel },
+  { id: 'fr_ligue_2' as FrenchLeagueUiKey, icon: '⚽', name: 'Ligue 2', statusComp: 'Profesional', participants: '18 Klub', info: '34 Laga • Promosi 1–2 • Play-off 3–5 → Barrage • Barrage Degradasi (16) • Degradasi 17–18', season: store.seasonLabel },
+  { id: 'fr_ligue_3' as FrenchLeagueUiKey, icon: '🧭', name: 'Ligue 3', statusComp: 'Profesional', participants: '18 Klub', info: '34 Laga • Promosi 1–2 ke Ligue 2 • Barrage (3) • Degradasi 16–18 ke National 1', season: store.seasonLabel },
+  { id: 'fr_national_1' as FrenchLeagueUiKey, icon: '🛡️', name: 'Championnat National 1', statusComp: 'Semi-Profesional', participants: '49 Klub (Grup A:16, B:16, C:17)', info: '30/30/32 Laga • Juara Grup Promosi ke Ligue 3 (Tim Reserve dilarang promosi)', season: store.seasonLabel },
+  { id: 'fr_national_u19' as FrenchLeagueUiKey, icon: '🌱', name: 'Championnat National U19', statusComp: 'Development', participants: '56 Tim U19 (4 Grup × 14)', info: '26 Laga Grup + Play-off 8 Besar Nasional (Perempat Final → Final)', season: store.seasonLabel },
+])
+
+const franceCupRows = computed(() => [
+  {
+    id: 'fr_coupe_de_france' as FrenchCupUiKey,
+    icon: '🏆',
+    name: 'Coupe de France',
+    category: 'Piala Domestik',
+    participants: '91 Klub Senior Non-Reserve (L1–N1)',
+    info: '1 Leg Gugur • L1 Masuk 64 Besar • Imbang 90\' langsung Adu Penalti (Final pakai ET)',
+    status: store.frenchCups?.coupeDeFrance.championClubId
+      ? `Juara: ${store.clubMap[store.frenchCups.coupeDeFrance.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+  {
+    id: 'fr_trophee_des_champions' as FrenchCupUiKey,
+    icon: '🥇',
+    name: 'Trophée des Champions',
+    category: 'Piala Super',
+    participants: '2 Klub (Juara Ligue 1 vs Juara Coupe de France)',
+    info: '1 Laga Tunggal Pembuka Musim di Tempat Netral',
+    status: store.frenchCups?.tropheeDesChampions.championClubId
+      ? `Juara: ${store.clubMap[store.frenchCups.tropheeDesChampions.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+])
+
+function openFrenchCompetition(comp: FrenchLeagueUiKey) {
+  selectedFrenchLeague.value = comp
+  if (comp === 'fr_national_1') selectedFrenchN1Tab.value = 'fr_national_1_a'
+  if (comp === 'fr_national_u19') selectedFrenchU19Tab.value = 'fr_u19_a'
+  franceDetailSection.value = 'standings'
+  franceMatchdayFilter.value = 'all'
+  viewMode.value = 'france_detail'
+}
+
+function openFrenchCup(cup: FrenchCupUiKey) {
+  selectedFrenchCup.value = cup
+  franceCupSection.value = 'bracket'
+  selectedFranceCupRound.value = cup === 'fr_trophee_des_champions' ? 'final' : 'qual'
+  viewMode.value = 'france_cup_detail'
+}
+
+const franceStandings = computed(() => {
+  const comp = activeFrenchCompetition.value
+  if (comp === 'fr_u19_ko') return []
+  return store.getSortedStandings(comp)
+})
+
+const franceMatchdayOptions = computed(() => {
+  const mds = new Set<number>()
+  const comp = activeFrenchCompetition.value
+  for (const f of store.fixtures) {
+    if (f.competition === comp) mds.add(f.matchday)
+  }
+  return Array.from(mds).sort((a, b) => a - b)
+})
+
+const franceFixtures = computed(() => {
+  const comp = activeFrenchCompetition.value
+  return store.fixtures
+    .filter((f) => f.competition === comp)
+    .filter((f) => {
+      if (franceMatchdayFilter.value !== 'all' && f.matchday !== franceMatchdayFilter.value) return false
+      if (franceScheduleFilter.value === 'upcoming') return !f.played
+      if (franceScheduleFilter.value === 'played') return f.played
+      return true
+    })
+    .slice(0, franceMatchdayFilter.value === 'all' ? 140 : 60)
+})
+
+const franceCupRoundOptions = computed(() => {
+  if (selectedFrenchCup.value === 'fr_trophee_des_champions') {
+    return [{ key: 'final', label: 'Final Trophée des Champions' }]
+  }
+  return [
+    { key: 'qual', label: 'Kualifikasi (L3 & N1)' },
+    { key: 'r128', label: '128 Besar (+L2)' },
+    { key: 'r64', label: '64 Besar (+L1)' },
+    { key: 'r32', label: '32 Besar' },
+    { key: 'r16', label: '16 Besar' },
+    { key: 'qf', label: 'Perempat Final' },
+    { key: 'sf', label: 'Semifinal' },
+    { key: 'final', label: 'Final' },
+  ]
+})
+
+const franceCupTiesForRound = computed(() => {
+  const cupState =
+    selectedFrenchCup.value === 'fr_trophee_des_champions'
+      ? store.frenchCups?.tropheeDesChampions
+      : store.frenchCups?.coupeDeFrance
+  return (cupState?.ties ?? []).filter((t: { roundKey: string }) => t.roundKey === selectedFranceCupRound.value)
+})
+
+const franceCupFixtures = computed(() =>
+  store.fixtures.filter((f) => f.competition === selectedFrenchCup.value)
+)
+
+function getFranceZoneClass(idx: number): string {
+  const comp = activeFrenchCompetition.value
+  if (comp === 'fr_ligue_1') {
+    if (idx === 0) return 'border-l-4 border-l-emerald-500'
+    if (idx === 15) return 'border-l-4 border-l-amber-500'
+    if (idx >= 16) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'fr_ligue_2') {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
+    if (idx >= 2 && idx <= 4) return 'border-l-4 border-l-sky-500'
+    if (idx === 15) return 'border-l-4 border-l-amber-500'
+    if (idx >= 16) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'fr_ligue_3') {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
+    if (idx === 2) return 'border-l-4 border-l-sky-500'
+    if (idx >= 15) return 'border-l-4 border-l-rose-500'
+  } else if (comp.startsWith('fr_national_1_')) {
+    if (idx === 0) return 'border-l-4 border-l-emerald-500'
+  } else if (comp.startsWith('fr_u19_')) {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
+  }
+  return ''
+}
+
+// ==================== BELANDA (3 KASTA SENIOR + O21 + 2 PIALA DOMESTIK) ====================
+type DutchLeagueUiKey = 'nl_eredivisie' | 'nl_eerste_divisie' | 'nl_tweede_divisie' | 'nl_o21'
+type DutchCupUiKey = 'nl_knvb_beker' | 'nl_johan_cruyff_shield'
+type DutchO21Tab = 'nl_o21_fall' | 'nl_o21_spring' | 'nl_o21_final'
+const selectedDutchLeague = ref<DutchLeagueUiKey>('nl_eredivisie')
+const selectedDutchO21Tab = ref<DutchO21Tab>('nl_o21_fall')
+const activeDutchCompetition = computed<CompetitionType>(() => {
+  if (selectedDutchLeague.value === 'nl_o21') return selectedDutchO21Tab.value
+  return selectedDutchLeague.value
+})
+const selectedDutchCup = ref<DutchCupUiKey>('nl_knvb_beker')
+const dutchDetailSection = ref<'standings' | 'schedule' | 'player_stats' | 'awards'>('standings')
+const dutchScheduleFilter = ref<'all' | 'upcoming' | 'played'>('all')
+const dutchMatchdayFilter = ref<number | 'all'>('all')
+const dutchCupSection = ref<'bracket' | 'schedule' | 'player_stats' | 'awards'>('bracket')
+const selectedDutchCupRound = ref<string>('r1')
+
+const dutchLeagueRows = computed(() => [
+  { id: 'nl_eredivisie' as DutchLeagueUiKey, icon: '👑', name: 'Eredivisie', statusComp: 'Profesional', participants: '18 Klub', info: '34 Laga • Juara (1) • Na-competitie (16) • Degradasi 17–18 ke Eerste Divisie', season: store.seasonLabel },
+  { id: 'nl_eerste_divisie' as DutchLeagueUiKey, icon: '⚽', name: 'Eerste Divisie', statusComp: 'Profesional', participants: '20 Klub (termasuk 4 Jong)', info: '38 Laga • Promosi 1–2 (Non-Jong) • Na-competitie 2 Leg • Degradasi ke Tweede Divisie', season: store.seasonLabel },
+  { id: 'nl_tweede_divisie' as DutchLeagueUiKey, icon: '🛡️', name: 'Tweede Divisie', statusComp: 'Semi-Profesional', participants: '18 Klub (termasuk 2 Jong)', info: '34 Laga • Promosi 1–2 (Non-Jong) • Play-off Jong vs Juara O21 • Degradasi 17–18', season: store.seasonLabel },
+  { id: 'nl_o21' as DutchLeagueUiKey, icon: '🌱', name: 'O21 Divisie 1', statusComp: 'Development', participants: '8 Tim O21', info: 'Najaarscompetitie (14 Laga) + Voorjaarscompetitie (14 Laga) + Final Nasional', season: store.seasonLabel },
+])
+
+const dutchCupRows = computed(() => [
+  {
+    id: 'nl_knvb_beker' as DutchCupUiKey,
+    icon: '🏆',
+    name: 'KNVB Beker',
+    category: 'Piala Domestik',
+    participants: '50 Klub Utama Non-Jong (Eredivisie–Tweede Divisie)',
+    info: '1 Leg Gugur (ET + Penalti) • Eredivisie Masuk Babak 2 / 32 Besar • Final di De Kuip',
+    status: store.dutchCups?.knvbBeker.championClubId
+      ? `Juara: ${store.clubMap[store.dutchCups.knvbBeker.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+  {
+    id: 'nl_johan_cruyff_shield' as DutchCupUiKey,
+    icon: '🥇',
+    name: 'Johan Cruyff Shield',
+    category: 'Piala Super',
+    participants: '2 Klub (Juara Eredivisie vs Juara KNVB Beker)',
+    info: '1 Laga Tunggal Pembuka Musim Belanda',
+    status: store.dutchCups?.johanCruyffShield.championClubId
+      ? `Juara: ${store.clubMap[store.dutchCups.johanCruyffShield.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+])
+
+function openDutchCompetition(comp: DutchLeagueUiKey) {
+  selectedDutchLeague.value = comp
+  if (comp === 'nl_o21') selectedDutchO21Tab.value = 'nl_o21_fall'
+  dutchDetailSection.value = 'standings'
+  dutchMatchdayFilter.value = 'all'
+  viewMode.value = 'netherlands_detail'
+}
+
+function openDutchCup(cup: DutchCupUiKey) {
+  selectedDutchCup.value = cup
+  dutchCupSection.value = 'bracket'
+  selectedDutchCupRound.value = cup === 'nl_johan_cruyff_shield' ? 'final' : 'r1'
+  viewMode.value = 'netherlands_cup_detail'
+}
+
+const dutchStandings = computed(() => {
+  const comp = activeDutchCompetition.value
+  if (comp === 'nl_o21_final') return []
+  return store.getSortedStandings(comp)
+})
+
+const dutchMatchdayOptions = computed(() => {
+  const mds = new Set<number>()
+  const comp = activeDutchCompetition.value
+  for (const f of store.fixtures) {
+    if (f.competition === comp) mds.add(f.matchday)
+  }
+  return Array.from(mds).sort((a, b) => a - b)
+})
+
+const dutchFixtures = computed(() => {
+  const comp = activeDutchCompetition.value
+  return store.fixtures
+    .filter((f) => f.competition === comp)
+    .filter((f) => {
+      if (dutchMatchdayFilter.value !== 'all' && f.matchday !== dutchMatchdayFilter.value) return false
+      if (dutchScheduleFilter.value === 'upcoming') return !f.played
+      if (dutchScheduleFilter.value === 'played') return f.played
+      return true
+    })
+    .slice(0, dutchMatchdayFilter.value === 'all' ? 140 : 60)
+})
+
+const dutchCupRoundOptions = computed(() => {
+  if (selectedDutchCup.value === 'nl_johan_cruyff_shield') {
+    return [{ key: 'final', label: 'Final Johan Cruyff Shield' }]
+  }
+  return [
+    { key: 'r1', label: 'Babak 1 (Tier 2 & 3)' },
+    { key: 'playin', label: 'Play-in' },
+    { key: 'r32', label: 'Babak 2 / 32 Besar (+Eredivisie)' },
+    { key: 'r16', label: '16 Besar' },
+    { key: 'qf', label: 'Perempat Final' },
+    { key: 'sf', label: 'Semifinal' },
+    { key: 'final', label: 'Final (De Kuip)' },
+  ]
+})
+
+const dutchCupTiesForRound = computed(() => {
+  const cupState =
+    selectedDutchCup.value === 'nl_johan_cruyff_shield'
+      ? store.dutchCups?.johanCruyffShield
+      : store.dutchCups?.knvbBeker
+  return (cupState?.ties ?? []).filter((t: { roundKey: string }) => t.roundKey === selectedDutchCupRound.value)
+})
+
+const dutchCupFixtures = computed(() =>
+  store.fixtures.filter((f) => f.competition === selectedDutchCup.value)
+)
+
+function getDutchZoneClass(idx: number): string {
+  const comp = activeDutchCompetition.value
+  if (comp === 'nl_eredivisie') {
+    if (idx === 0) return 'border-l-4 border-l-emerald-500'
+    if (idx === 15) return 'border-l-4 border-l-amber-500'
+    if (idx >= 16) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'nl_eerste_divisie') {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
+    if (idx >= 2 && idx <= 7) return 'border-l-4 border-l-sky-500'
+    if (idx >= 18) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'nl_tweede_divisie') {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
+    if (idx >= 16) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'nl_o21_fall' || comp === 'nl_o21_spring') {
+    if (idx === 0) return 'border-l-4 border-l-emerald-500'
+  }
+  return ''
+}
+
+// ==================== KOREA SELATAN (4 KASTA SENIOR + 2 PIALA DOMESTIK) ====================
+type KoreaLeagueUiKey = 'kr_k_league_1' | 'kr_k_league_2' | 'kr_k3_league' | 'kr_k4_league'
+type KoreaCupUiKey = 'kr_korea_cup' | 'kr_super_cup'
+type KoreaK1SplitTab = 'kr_k_league_1' | 'kr_k_league_1_final_a' | 'kr_k_league_1_final_b'
+const selectedKoreaLeague = ref<KoreaLeagueUiKey>('kr_k_league_1')
+const selectedKoreaK1Tab = ref<KoreaK1SplitTab>('kr_k_league_1')
+const activeKoreaCompetition = computed<CompetitionType>(() => {
+  if (selectedKoreaLeague.value === 'kr_k_league_1') return selectedKoreaK1Tab.value
+  return selectedKoreaLeague.value
+})
+const selectedKoreaCup = ref<KoreaCupUiKey>('kr_korea_cup')
+const koreaDetailSection = ref<'standings' | 'schedule' | 'player_stats' | 'awards'>('standings')
+const koreaScheduleFilter = ref<'all' | 'upcoming' | 'played'>('all')
+const koreaMatchdayFilter = ref<number | 'all'>('all')
+const koreaCupSection = ref<'bracket' | 'schedule' | 'player_stats' | 'awards'>('bracket')
+const selectedKoreaCupRound = ref<string>('r1')
+
+const koreaLeagueRows = computed(() => [
+  { id: 'kr_k_league_1' as KoreaLeagueUiKey, icon: '👑', name: 'K League 1', statusComp: 'Profesional', participants: '12 Klub', info: '33 Laga Reguler + Split Final A/B (Total 38 Laga) • PO (10–11) • Degradasi (12)', season: store.seasonLabel },
+  { id: 'kr_k_league_2' as KoreaLeagueUiKey, icon: '⚽', name: 'K League 2', statusComp: 'Profesional', participants: '17 Klub', info: '32 Laga • Juara Promosi • P2 & PO P3–5 ke Play-off K1', season: store.seasonLabel },
+  { id: 'kr_k3_league' as KoreaLeagueUiKey, icon: '🛡️', name: 'K3 League', statusComp: 'Semi-Profesional', participants: '14 Klub', info: '26 Laga • Degradasi P14 ke K4 League', season: store.seasonLabel },
+  { id: 'kr_k4_league' as KoreaLeagueUiKey, icon: '🌱', name: 'K4 League', statusComp: 'Semi-Profesional', participants: '13 Klub (termasuk 5 Tim B)', info: '24 Laga • Promosi ke K3 League (Non-Tim B)', season: store.seasonLabel },
+])
+
+const koreaCupRows = computed(() => [
+  {
+    id: 'kr_korea_cup' as KoreaCupUiKey,
+    icon: '🏆',
+    name: 'Korea Cup',
+    category: 'Piala Domestik',
+    participants: '51 Klub Utama Non-Tim B (K1–K4)',
+    info: '1 Leg s/d Perempat Final • Semifinal 2 Leg • Final 1 Leg Netral',
+    status: store.koreanCups?.koreaCup.championClubId
+      ? `Juara: ${store.clubMap[store.koreanCups.koreaCup.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+  {
+    id: 'kr_super_cup' as KoreaCupUiKey,
+    icon: '🥇',
+    name: 'Korean Super Cup',
+    category: 'Piala Super',
+    participants: '2 Klub (Juara K League 1 vs Juara Korea Cup)',
+    info: '1 Laga Tunggal Pembuka Musim Korea Selatan',
+    status: store.koreanCups?.superCup.championClubId
+      ? `Juara: ${store.clubMap[store.koreanCups.superCup.championClubId]?.shortName}`
+      : 'Berjalan',
+  },
+])
+
+function openKoreaCompetition(comp: KoreaLeagueUiKey) {
+  selectedKoreaLeague.value = comp
+  if (comp === 'kr_k_league_1') selectedKoreaK1Tab.value = 'kr_k_league_1'
+  koreaDetailSection.value = 'standings'
+  koreaMatchdayFilter.value = 'all'
+  viewMode.value = 'south_korea_detail'
+}
+
+function openKoreaCup(cup: KoreaCupUiKey) {
+  selectedKoreaCup.value = cup
+  koreaCupSection.value = 'bracket'
+  selectedKoreaCupRound.value = cup === 'kr_super_cup' ? 'final' : 'r1'
+  viewMode.value = 'south_korea_cup_detail'
+}
+
+const koreaStandings = computed(() => store.getSortedStandings(activeKoreaCompetition.value))
+
+const koreaMatchdayOptions = computed(() => {
+  const mds = new Set<number>()
+  const comp = activeKoreaCompetition.value
+  for (const f of store.fixtures) {
+    if (f.competition === comp) mds.add(f.matchday)
+  }
+  return Array.from(mds).sort((a, b) => a - b)
+})
+
+const koreaFixtures = computed(() => {
+  const comp = activeKoreaCompetition.value
+  return store.fixtures
+    .filter((f) => f.competition === comp)
+    .filter((f) => {
+      if (koreaMatchdayFilter.value !== 'all' && f.matchday !== koreaMatchdayFilter.value) return false
+      if (koreaScheduleFilter.value === 'upcoming') return !f.played
+      if (koreaScheduleFilter.value === 'played') return f.played
+      return true
+    })
+    .slice(0, koreaMatchdayFilter.value === 'all' ? 140 : 60)
+})
+
+const koreaCupRoundOptions = computed(() => {
+  if (selectedKoreaCup.value === 'kr_super_cup') {
+    return [{ key: 'final', label: 'Final Korean Super Cup' }]
+  }
+  return [
+    { key: 'r1', label: 'Putaran 1 (K3 & K4)' },
+    { key: 'r2', label: 'Putaran 2 (+K2)' },
+    { key: 'r3', label: 'Putaran 3 (+K1)' },
+    { key: 'r16', label: '16 Besar (+Tim AFC)' },
+    { key: 'qf', label: 'Perempat Final' },
+    { key: 'sf', label: 'Semifinal (2 Leg)' },
+    { key: 'final', label: 'Final' },
+  ]
+})
+
+const koreaCupTiesForRound = computed(() => {
+  const cupState =
+    selectedKoreaCup.value === 'kr_super_cup'
+      ? store.koreanCups?.superCup
+      : store.koreanCups?.koreaCup
+  return (cupState?.ties ?? []).filter((t: { roundKey: string }) => t.roundKey === selectedKoreaCupRound.value)
+})
+
+const koreaCupFixtures = computed(() =>
+  store.fixtures.filter((f) => f.competition === selectedKoreaCup.value)
+)
+
+function getKoreaZoneClass(idx: number): string {
+  const comp = activeKoreaCompetition.value
+  if (comp === 'kr_k_league_1' || comp === 'kr_k_league_1_final_a' || comp === 'kr_k_league_1_final_b') {
+    if (comp === 'kr_k_league_1') {
+      if (idx === 0) return 'border-l-4 border-l-emerald-500'
+      if (idx >= 9 && idx <= 10) return 'border-l-4 border-l-amber-500'
+      if (idx >= 11) return 'border-l-4 border-l-rose-500'
+    } else if (comp === 'kr_k_league_1_final_a' && idx === 0) {
+      return 'border-l-4 border-l-emerald-500'
+    } else if (comp === 'kr_k_league_1_final_b') {
+      if (idx >= 3 && idx <= 4) return 'border-l-4 border-l-amber-500'
+      if (idx >= 5) return 'border-l-4 border-l-rose-500'
+    }
+  } else if (comp === 'kr_k_league_2') {
+    if (idx === 0) return 'border-l-4 border-l-emerald-500'
+    if (idx >= 1 && idx <= 4) return 'border-l-4 border-l-sky-500'
+  } else if (comp === 'kr_k3_league') {
+    if (idx >= 13) return 'border-l-4 border-l-rose-500'
+  } else if (comp === 'kr_k4_league') {
+    if (idx < 2) return 'border-l-4 border-l-emerald-500'
   }
   return ''
 }
@@ -1436,6 +1878,16 @@ const asiaRows = computed(() => [
     status: store.seasonFinished ? 'Selesai' : 'Berjalan',
   },
   {
+    id: 'south_korea' as const,
+    flagCountry: 'South Korea',
+    name: 'Korea Selatan',
+    subRegion: 'Asia Timur (EAFF)',
+    category: '4 Kasta Liga & 2 Piala Domestik',
+    participants: '56 Klub',
+    season: store.seasonLabel,
+    status: store.seasonFinished ? 'Selesai' : 'Berjalan',
+  },
+  {
     id: 'saudi' as const,
     flagCountry: 'Saudi Arabia',
     name: 'Arab Saudi',
@@ -1463,7 +1915,6 @@ const confFilter = ref<'ALL' | Confederation>('ALL')
 const nationSearch = ref('')
 const natPage = ref(1)
 const NAT_PAGE_SIZE = 10
-const selectedNationModal = ref<NationalTeam | null>(null)
 
 const activeNationalHighlightId = computed(() => {
   if (store.manager.nationalTeamId) return store.manager.nationalTeamId
@@ -1614,7 +2065,7 @@ watch(selectedWcConfTab, () => {
   selectedWcRoundNum.value = activeWcConfState.value?.currentRound ?? 1
 })
 
-const selectedNlTab = ref<'A' | 'B' | 'C' | 'D' | 'FINALS'>('A')
+const selectedNlTab = ref<'A' | 'B' | 'C' | 'D' | 'FINALS' | 'AWARDS'>('A')
 const selectedIntlDetailTab = ref<'groups' | 'bracket' | 'schedule' | 'awards'>('groups')
 watch(selectedIntlTournamentId, () => {
   selectedNlTab.value = 'A'
@@ -1649,24 +2100,6 @@ const totalNatPages = computed(() => Math.max(1, Math.ceil(filteredNations.value
 const pagedNations = computed(() => {
   const start = (natPage.value - 1) * NAT_PAGE_SIZE
   return filteredNations.value.slice(start, start + NAT_PAGE_SIZE)
-})
-
-const selectedNationPlayers = computed(() => {
-  if (!selectedNationModal.value) return []
-  return store.players
-    .filter(
-      (p) =>
-        p.nationality === selectedNationModal.value!.nationality ||
-        p.nationality === selectedNationModal.value!.name
-    )
-    .sort((a, b) => b.overall - a.overall)
-    .slice(0, 23)
-})
-
-watch(selectedNationModal, (nt) => {
-  if (nt) {
-    store.ensureNationalTeamSquadAction(nt.id, 'Senior')
-  }
 })
 
 // Indonesia Competitions List
@@ -1875,6 +2308,32 @@ watch(
       return
     } else if (comp === 'de_dfb_pokal' || comp === 'de_dfl_supercup') {
       openGermanCup(comp)
+      return
+    } else if (comp === 'fr_ligue_1' || comp === 'fr_ligue_2' || comp === 'fr_ligue_3') {
+      openFrenchCompetition(comp)
+      return
+    } else if (comp.startsWith('fr_national_1_')) {
+      openFrenchCompetition('fr_national_1')
+      selectedFrenchN1Tab.value = comp as FrenchNational1Tab
+      return
+    } else if (comp === 'fr_coupe_de_france' || comp === 'fr_trophee_des_champions') {
+      openFrenchCup(comp)
+      return
+    } else if (comp === 'nl_eredivisie' || comp === 'nl_eerste_divisie' || comp === 'nl_tweede_divisie' || comp.startsWith('nl_o21_')) {
+      openDutchCompetition(comp.startsWith('nl_o21_') ? 'nl_o21' : (comp as DutchLeagueUiKey))
+      return
+    } else if (comp === 'nl_knvb_beker' || comp === 'nl_johan_cruyff_shield') {
+      openDutchCup(comp)
+      return
+    } else if (comp === 'kr_k_league_1' || comp === 'kr_k_league_2' || comp === 'kr_k3_league' || comp === 'kr_k4_league') {
+      openKoreaCompetition(comp)
+      return
+    } else if (comp === 'kr_k_league_1_final_a' || comp === 'kr_k_league_1_final_b') {
+      openKoreaCompetition('kr_k_league_1')
+      selectedKoreaK1Tab.value = comp
+      return
+    } else if (comp === 'kr_korea_cup' || comp === 'kr_super_cup') {
+      openKoreaCup(comp)
       return
     } else if (comp === 'sa_pro_league' || comp === 'sa_first_division') {
       openSaudiCompetition(comp)
@@ -2455,9 +2914,18 @@ function handleClubClick(clubId: string) {
                 <strong class="text-emerald-300">{{ activeIntlTournament.knockoutRound === 'completed' ? 'Selesai' : activeIntlTournament.knockoutRound === 'none' ? 'Fase Grup' : activeIntlTournament.knockoutRound.toUpperCase() }}</strong>
               </p>
             </div>
-            <div v-if="activeIntlTournament.championTeamId" class="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold">
-              Juara: {{ intlTeamMap[activeIntlTournament.championTeamId]?.flag }} {{ intlTeamMap[activeIntlTournament.championTeamId]?.name }}
-            </div>
+            <button
+              v-if="activeIntlTournament.championTeamId"
+              @click="emit('viewNation', activeIntlTournament.championTeamId)"
+              class="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-amber-500/25 cursor-pointer transition"
+            >
+              <span>Juara:</span>
+              <CountryFlag
+                :country="intlTeamMap[activeIntlTournament.championTeamId]?.isoCode || intlTeamMap[activeIntlTournament.championTeamId]?.nationality || ''"
+                size="xs"
+              />
+              <span class="hover:underline">{{ intlTeamMap[activeIntlTournament.championTeamId]?.name }}</span>
+            </button>
           </div>
 
           <!-- Sub-tabs untuk Turnamen Utama (Non-Nations League) -->
@@ -2508,10 +2976,29 @@ function handleClubClick(clubId: string) {
             >
               {{ activeIntlTournament.id === 'uefa_nations_league' ? 'Play-off & Finals' : 'QF & Finals' }}
             </button>
+            <button
+              @click="selectedNlTab = 'AWARDS'"
+              :class="[
+                'px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition',
+                selectedNlTab === 'AWARDS'
+                  ? 'bg-amber-500/20 border-amber-400 text-yellow-300'
+                  : 'bg-[#111927] border-slate-800 text-slate-400 hover:text-white',
+              ]"
+            >
+              Arsip Awarding
+            </button>
           </div>
 
+          <IntlTournamentAwardsView
+            v-if="activeIntlTournament.nationsLeague && selectedNlTab === 'AWARDS'"
+            :tournamentId="activeIntlTournament.id"
+            :tournamentName="activeIntlTournament.name"
+            @viewPlayer="(pid) => emit('viewPlayer', pid)"
+            @viewNation="(nid) => emit('viewNation', nid)"
+          />
+
           <!-- Nations League Finals / Play-offs View -->
-          <div v-if="activeIntlTournament.nationsLeague && selectedNlTab === 'FINALS'" class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
+          <div v-else-if="activeIntlTournament.nationsLeague && selectedNlTab === 'FINALS'" class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
             <h4 class="text-xs font-bold uppercase tracking-wider text-yellow-300">
               {{ activeIntlTournament.id === 'uefa_nations_league' ? 'Perempat Final, Play-off Promosi/Degradasi & Finals' : 'Perempat Final & Finals' }}
             </h4>
@@ -2525,11 +3012,23 @@ function handleClubClick(clubId: string) {
                 class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2"
               >
                 <span class="text-[10px] text-slate-400 shrink-0">{{ m.roundName }}</span>
-                <span class="font-semibold text-white truncate">
-                  {{ intlTeamMap[m.homeTeamId]?.flag }} {{ intlTeamMap[m.homeTeamId]?.name }}
-                  <span class="mx-1 text-emerald-300 font-bold">{{ m.played ? `${m.homeGoals}-${m.awayGoals}` : 'vs' }}</span>
-                  {{ intlTeamMap[m.awayTeamId]?.name }} {{ intlTeamMap[m.awayTeamId]?.flag }}
-                </span>
+                <div class="font-semibold text-white flex items-center gap-1.5 flex-wrap justify-end">
+                  <button
+                    @click="emit('viewNation', m.homeTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <CountryFlag :country="intlTeamMap[m.homeTeamId]?.isoCode || intlTeamMap[m.homeTeamId]?.nationality || ''" size="xs" />
+                    <span>{{ intlTeamMap[m.homeTeamId]?.name ?? m.homeTeamId }}</span>
+                  </button>
+                  <span class="mx-0.5 text-emerald-300 font-bold">{{ m.played ? `${m.homeGoals}-${m.awayGoals}` : 'vs' }}</span>
+                  <button
+                    @click="emit('viewNation', m.awayTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <span>{{ intlTeamMap[m.awayTeamId]?.name ?? m.awayTeamId }}</span>
+                    <CountryFlag :country="intlTeamMap[m.awayTeamId]?.isoCode || intlTeamMap[m.awayTeamId]?.nationality || ''" size="xs" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -2547,31 +3046,34 @@ function handleClubClick(clubId: string) {
                 class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2"
               >
                 <span class="text-[10px] text-slate-400 shrink-0">{{ m.roundName }}</span>
-                <span class="font-semibold text-white truncate">
-                  {{ intlTeamMap[m.homeTeamId]?.flag }} {{ intlTeamMap[m.homeTeamId]?.name }}
-                  <span class="mx-1 text-emerald-300 font-bold">{{ m.played ? `${m.homeGoals}-${m.awayGoals}` : 'vs' }}</span>
-                  {{ intlTeamMap[m.awayTeamId]?.name }} {{ intlTeamMap[m.awayTeamId]?.flag }}
-                </span>
+                <div class="font-semibold text-white flex items-center gap-1.5 flex-wrap justify-end">
+                  <button
+                    @click="emit('viewNation', m.homeTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <CountryFlag :country="intlTeamMap[m.homeTeamId]?.isoCode || intlTeamMap[m.homeTeamId]?.nationality || ''" size="xs" />
+                    <span>{{ intlTeamMap[m.homeTeamId]?.name ?? m.homeTeamId }}</span>
+                  </button>
+                  <span class="mx-0.5 text-emerald-300 font-bold">{{ m.played ? `${m.homeGoals}-${m.awayGoals}` : 'vs' }}</span>
+                  <button
+                    @click="emit('viewNation', m.awayTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <span>{{ intlTeamMap[m.awayTeamId]?.name ?? m.awayTeamId }}</span>
+                    <CountryFlag :country="intlTeamMap[m.awayTeamId]?.isoCode || intlTeamMap[m.awayTeamId]?.nationality || ''" size="xs" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
 
-          <div v-else-if="!activeIntlTournament.nationsLeague && selectedIntlDetailTab === 'awards'" class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-2">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Arsip Awarding — {{ activeIntlTournament.name }}</h4>
-            <div v-if="!(store.internationalSystem?.championsHistory ?? []).some((h) => h.tournamentId === activeIntlTournament!.id)" class="text-xs text-slate-400 py-6 text-center">
-              Belum ada arsip juara untuk {{ activeIntlTournament.name }}.
-            </div>
-            <div v-else class="divide-y divide-slate-800/70">
-              <div
-                v-for="(rec, idx) in (store.internationalSystem?.championsHistory ?? []).filter((h) => h.tournamentId === activeIntlTournament!.id)"
-                :key="`${rec.season}_${idx}`"
-                class="py-2.5 flex items-center justify-between text-xs"
-              >
-                <span class="text-slate-300 font-semibold">{{ rec.season }} (Siklus {{ rec.cycleYear }})</span>
-                <span class="font-bold text-amber-300">{{ rec.championFlag }} {{ rec.championName }}</span>
-              </div>
-            </div>
-          </div>
+          <IntlTournamentAwardsView
+            v-else-if="!activeIntlTournament.nationsLeague && selectedIntlDetailTab === 'awards'"
+            :tournamentId="activeIntlTournament.id"
+            :tournamentName="activeIntlTournament.name"
+            @viewPlayer="(pid) => emit('viewPlayer', pid)"
+            @viewNation="(nid) => emit('viewNation', nid)"
+          />
 
           <!-- Groups Grid -->
           <div v-else-if="activeIntlTournament.nationsLeague || selectedIntlDetailTab === 'groups'" class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2606,9 +3108,14 @@ function handleClubClick(clubId: string) {
                               : '')
                       : ''"
                   >
-                    <td class="py-1.5 px-3 font-semibold text-slate-200 flex items-center gap-1.5">
-                      <span>{{ intlTeamMap[row.teamId]?.flag }}</span>
-                      <span>{{ intlTeamMap[row.teamId]?.name ?? row.teamId }}</span>
+                    <td class="py-1.5 px-3 font-semibold text-slate-200">
+                      <button
+                        @click="emit('viewNation', row.teamId)"
+                        class="inline-flex items-center gap-1.5 hover:text-sky-300 hover:underline cursor-pointer text-left"
+                      >
+                        <CountryFlag :country="intlTeamMap[row.teamId]?.isoCode || intlTeamMap[row.teamId]?.nationality || ''" size="xs" />
+                        <span>{{ intlTeamMap[row.teamId]?.name ?? row.teamId }}</span>
+                      </button>
                     </td>
                     <td class="py-1.5 px-2 text-center text-slate-400">{{ row.played }}</td>
                     <td class="py-1.5 px-2 text-center text-slate-400">{{ row.gf - row.ga }}</td>
@@ -2621,7 +3128,7 @@ function handleClubClick(clubId: string) {
 
           <!-- Knockout & Group Matches -->
           <div
-            v-if="activeIntlTournament.nationsLeague ? selectedNlTab !== 'FINALS' : selectedIntlDetailTab === 'schedule'"
+            v-if="activeIntlTournament.nationsLeague ? (selectedNlTab !== 'FINALS' && selectedNlTab !== 'AWARDS') : selectedIntlDetailTab === 'schedule'"
             class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-2"
           >
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Jadwal & Hasil Pertandingan</h4>
@@ -2632,12 +3139,24 @@ function handleClubClick(clubId: string) {
                 class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between text-xs gap-2"
               >
                 <div class="text-[10px] text-slate-400 shrink-0">M{{ m.week }} • {{ m.roundName }}</div>
-                <div class="font-semibold text-white truncate text-right">
-                  {{ intlTeamMap[m.homeTeamId]?.flag }} {{ intlTeamMap[m.homeTeamId]?.name }}
-                  <span class="mx-1 text-emerald-300 font-bold">
+                <div class="font-semibold text-white flex items-center gap-1.5 flex-wrap justify-end">
+                  <button
+                    @click="emit('viewNation', m.homeTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <CountryFlag :country="intlTeamMap[m.homeTeamId]?.isoCode || intlTeamMap[m.homeTeamId]?.nationality || ''" size="xs" />
+                    <span>{{ intlTeamMap[m.homeTeamId]?.name ?? m.homeTeamId }}</span>
+                  </button>
+                  <span class="mx-0.5 text-emerald-300 font-bold">
                     {{ m.played ? `${m.homeGoals}-${m.awayGoals}` : 'vs' }}
                   </span>
-                  {{ intlTeamMap[m.awayTeamId]?.name }} {{ intlTeamMap[m.awayTeamId]?.flag }}
+                  <button
+                    @click="emit('viewNation', m.awayTeamId)"
+                    class="inline-flex items-center gap-1 hover:text-sky-300 hover:underline cursor-pointer"
+                  >
+                    <span>{{ intlTeamMap[m.awayTeamId]?.name ?? m.awayTeamId }}</span>
+                    <CountryFlag :country="intlTeamMap[m.awayTeamId]?.isoCode || intlTeamMap[m.awayTeamId]?.nationality || ''" size="xs" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -2695,7 +3214,7 @@ function handleClubClick(clubId: string) {
               <tr
                 v-for="nt in pagedNations"
                 :key="nt.id"
-                @click="selectedNationModal = nt"
+                @click="emit('viewNation', nt.id)"
                 :class="[
                   'hover:bg-slate-800/40 transition cursor-pointer',
                   nt.id === activeNationalHighlightId ? 'bg-emerald-950/30 border-l-4 border-l-emerald-400' : '',
@@ -2736,7 +3255,7 @@ function handleClubClick(clubId: string) {
                 </td>
                 <td class="py-3 px-5 text-right">
                   <button
-                    @click.stop="selectedNationModal = nt"
+                    @click.stop="emit('viewNation', nt.id)"
                     class="px-3.5 py-1 rounded-full border border-slate-600 hover:border-sky-400 hover:text-sky-300 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
                   >
                     Lihat
@@ -4819,6 +5338,1244 @@ function handleClubClick(clubId: string) {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <div
             v-for="f in germanyFixtures"
+            :key="f.id"
+            class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2"
+          >
+            <div class="text-[10px] text-slate-500 w-16 shrink-0">
+              <div>MD {{ f.matchday }}</div>
+              <div>{{ f.matchDate ?? getCalendarDateForWeek(store.seasonYear, f.week) }}</div>
+            </div>
+            <div class="flex-1 flex items-center justify-between gap-2 min-w-0">
+              <button @click="handleClubClick(f.homeClubId)" class="truncate text-right flex-1 font-semibold text-white hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.homeClubId]?.shortName }}
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{ f.played ? `${f.homeGoals} - ${f.awayGoals}` : 'vs' }}
+              </span>
+              <button @click="handleClubClick(f.awayClubId)" class="truncate text-left flex-1 font-semibold text-slate-300 hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.awayClubId]?.shortName }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== VIEW 2.780b: /competitions/europe/france ==================== -->
+    <template v-else-if="viewMode === 'france'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button
+            @click="viewMode = 'europe'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Eropa
+          </button>
+          <span class="text-xs text-slate-400">Kompetisi → Eropa → <strong class="text-white">Prancis</strong></span>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-2">
+          <CountryFlag country="France" size="sm" />
+          <h2 class="text-base font-bold text-white">Liga Prancis (4 Kasta Senior + National U19 • 103 Klub Senior + 56 U19)</h2>
+        </div>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Status Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format &amp; Promosi/Degradasi</th>
+                  <th class="py-3.5 px-4 font-medium">Musim</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="item in franceLeagueRows"
+                  :key="item.id"
+                  @click="openFrenchCompetition(item.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ item.icon }}</span>
+                      <span class="font-semibold text-white">{{ item.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4">
+                    <span
+                      :class="[
+                        'px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
+                        item.statusComp === 'Development'
+                          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                          : item.statusComp === 'Semi-Profesional'
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+                      ]"
+                    >
+                      {{ item.statusComp }}
+                    </span>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300 font-medium">{{ item.participants }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ item.info }}</td>
+                  <td class="py-4 px-4 text-slate-400">{{ item.season }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openFrenchCompetition(item.id)"
+                      class="px-4 py-1.5 rounded-full border border-slate-600 hover:border-emerald-400 hover:text-emerald-300 text-xs font-semibold text-slate-200 transition cursor-pointer"
+                    >
+                      Lihat
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-200">Piala Domestik Prancis</h3>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Kategori</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format &amp; Jadwal</th>
+                  <th class="py-3.5 px-4 font-medium">Status</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="cup in franceCupRows"
+                  :key="cup.id"
+                  @click="openFrenchCup(cup.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ cup.icon }}</span>
+                      <span class="font-semibold text-white">{{ cup.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/30">
+                      {{ cup.category }}
+                    </span>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300 font-medium">{{ cup.participants }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ cup.info }}</td>
+                  <td class="py-4 px-4 text-emerald-300 font-semibold">{{ cup.status }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openFrenchCup(cup.id)"
+                      class="px-4 py-1.5 rounded-full border border-slate-600 hover:border-emerald-400 hover:text-emerald-300 text-xs font-semibold text-slate-200 transition cursor-pointer"
+                    >
+                      Lihat
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== VIEW 2.780c: /competitions/europe/france/cup ==================== -->
+    <template v-else-if="viewMode === 'france_cup_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            @click="viewMode = 'france'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Prancis
+          </button>
+          <button
+            v-for="sec in ([{ id: 'bracket', l: 'Bagan Pertandingan' }, { id: 'schedule', l: 'Semua Jadwal' }, { id: 'player_stats', l: 'Statistik Pemain' }, { id: 'awards', l: 'Arsip Awarding' }] as const)"
+            :key="sec.id"
+            @click="franceCupSection = sec.id"
+            :class="[
+              'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+              franceCupSection === sec.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ sec.l }}
+          </button>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ franceCupRows.find((c) => c.id === selectedFrenchCup)?.name }}</h2>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="franceCupSection === 'player_stats'"
+        :competitionKey="selectedFrenchCup"
+        :competitionLabel="franceCupRows.find((c) => c.id === selectedFrenchCup)?.name ?? 'Piala Prancis'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="franceCupSection === 'awards'"
+        :initialCompetition="selectedFrenchCup"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="franceCupSection === 'bracket'" class="space-y-3">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="r in franceCupRoundOptions"
+            :key="r.key"
+            @click="selectedFranceCupRound = r.key"
+            :class="[
+              'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+              selectedFranceCupRound === r.key ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div v-for="tie in franceCupTiesForRound" :key="tie.id" class="bg-[#111927] border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>{{ tie.roundLabel }}</span>
+              <span>Pekan {{ tie.week }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 font-semibold text-white">
+              <button @click="handleClubClick(tie.homeClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <ClubBadge :club="store.clubMap[tie.homeClubId]" size="xs" />
+                <span class="truncate">{{ store.clubMap[tie.homeClubId]?.name }}</span>
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{
+                  (() => {
+                    const fx = store.fixtures.find((f) => f.id === tie.fixtureId)
+                    if (!fx?.played) return 'vs'
+                    return fx.wentToPenalties ? `${fx.homeGoals}-${fx.awayGoals} (${fx.homePenalties}-${fx.awayPenalties}p)` : `${fx.homeGoals} - ${fx.awayGoals}`
+                  })()
+                }}
+              </span>
+              <button @click="handleClubClick(tie.awayClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <span class="truncate">{{ store.clubMap[tie.awayClubId]?.name }}</span>
+                <ClubBadge :club="store.clubMap[tie.awayClubId]" size="xs" />
+              </button>
+            </div>
+          </div>
+          <div v-if="franceCupTiesForRound.length === 0" class="col-span-full p-6 text-center text-xs text-slate-500 bg-[#111927] border border-slate-800 rounded-xl">
+            Babak ini belum dimulai.
+          </div>
+        </div>
+      </div>
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div v-for="f in franceCupFixtures" :key="f.id" class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
+          <span class="text-[10px] text-slate-500 w-24 truncate">{{ f.roundName }}</span>
+          <span class="font-semibold text-white truncate flex-1 text-right">{{ store.clubMap[f.homeClubId]?.shortName }}</span>
+          <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300">{{ f.played ? `${f.homeGoals}-${f.awayGoals}` : `Pekan ${f.week}` }}</span>
+          <span class="font-semibold text-slate-300 truncate flex-1">{{ store.clubMap[f.awayClubId]?.shortName }}</span>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== VIEW 2.780d: /competitions/europe/france/league ==================== -->
+    <template v-else-if="viewMode === 'france_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            @click="viewMode = 'france'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Prancis
+          </button>
+          <button
+            v-for="sec in ([{ id: 'standings', l: 'Klasemen & Play-off' }, { id: 'schedule', l: 'Jadwal & Hasil' }, { id: 'player_stats', l: 'Statistik Pemain' }, { id: 'awards', l: 'Arsip Awarding' }] as const)"
+            :key="sec.id"
+            @click="franceDetailSection = sec.id"
+            :class="[
+              'px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+              franceDetailSection === sec.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ sec.l }}
+          </button>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ franceLeagueRows.find((r) => r.id === selectedFrenchLeague)?.name }}</h2>
+      </div>
+
+      <div
+        v-if="selectedFrenchLeague === 'fr_ligue_1' || selectedFrenchLeague === 'fr_ligue_2'"
+        class="px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/25 text-xs text-sky-200 flex flex-wrap items-center justify-between gap-2"
+      >
+        <span class="font-semibold">Regulasi LFP Non-EU:</span>
+        <span>Maks. {{ selectedFrenchLeague === 'fr_ligue_1' ? '4' : '2' }} pemain Non-EU (di luar EU/EEA &amp; negara perjanjian Cotonou) terdaftar</span>
+      </div>
+
+      <div
+        v-if="selectedFrenchLeague === 'fr_national_1' && (franceDetailSection === 'standings' || franceDetailSection === 'schedule')"
+        class="flex flex-wrap items-center gap-2"
+      >
+        <button
+          v-for="tab in ([{ id: 'fr_national_1_a', l: 'Grup A (16)' }, { id: 'fr_national_1_b', l: 'Grup B (16)' }, { id: 'fr_national_1_c', l: 'Grup C (17)' }] as const)"
+          :key="tab.id"
+          @click="selectedFrenchN1Tab = tab.id; franceMatchdayFilter = 'all'"
+          :class="[
+            'px-4 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+            selectedFrenchN1Tab === tab.id ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <div
+        v-if="selectedFrenchLeague === 'fr_national_u19' && (franceDetailSection === 'standings' || franceDetailSection === 'schedule')"
+        class="flex flex-wrap items-center gap-2"
+      >
+        <button
+          v-for="tab in ([{ id: 'fr_u19_a', l: 'Grup A' }, { id: 'fr_u19_b', l: 'Grup B' }, { id: 'fr_u19_c', l: 'Grup C' }, { id: 'fr_u19_d', l: 'Grup D' }, { id: 'fr_u19_ko', l: 'Play-off 8 Besar' }] as const)"
+          :key="tab.id"
+          @click="selectedFrenchU19Tab = tab.id; franceMatchdayFilter = 'all'"
+          :class="[
+            'px-4 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+            selectedFrenchU19Tab === tab.id ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="franceDetailSection === 'player_stats'"
+        :competitionKey="selectedFrenchLeague"
+        :competitionLabel="franceLeagueRows.find((r) => r.id === selectedFrenchLeague)?.name ?? 'Liga Prancis'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="franceDetailSection === 'awards'"
+        :initialCompetition="selectedFrenchLeague"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="franceDetailSection === 'standings'" class="space-y-3">
+        <div v-if="selectedFrenchLeague === 'fr_national_u19' && selectedFrenchU19Tab === 'fr_u19_ko'" class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">Play-off 8 Besar Championnat National U19</h3>
+          <div v-if="store.frenchU19?.knockoutCreated" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+            <div v-for="tie in store.frenchU19.ties" :key="tie.id" class="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex justify-between items-center gap-2">
+              <span class="text-slate-400 text-[10px] shrink-0">{{ tie.roundLabel }}</span>
+              <span class="text-white font-semibold truncate">
+                {{ store.clubMap[tie.homeClubId]?.shortName }}
+                {{
+                  (() => {
+                    const fx = store.fixtures.find((f) => f.id === tie.fixtureId)
+                    return fx?.played ? `${fx.homeGoals}-${fx.awayGoals}` : 'vs'
+                  })()
+                }}
+                {{ store.clubMap[tie.awayClubId]?.shortName }}
+              </span>
+            </div>
+          </div>
+          <p v-else class="text-xs text-slate-500">Play-off 8 Besar akan dimulai setelah fase grup A–D (26 laga) selesai.</p>
+        </div>
+
+        <div v-else class="bg-[#111927] border border-slate-800 rounded-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-900/80 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2.5 px-3">#</th>
+                  <th class="py-2.5 px-3">Klub</th>
+                  <th class="py-2.5 px-2 text-center">M</th>
+                  <th class="py-2.5 px-2 text-center">Mng</th>
+                  <th class="py-2.5 px-2 text-center">S</th>
+                  <th class="py-2.5 px-2 text-center">K</th>
+                  <th class="py-2.5 px-2 text-center">GM</th>
+                  <th class="py-2.5 px-2 text-center">GK</th>
+                  <th class="py-2.5 px-2 text-center">SG</th>
+                  <th class="py-2.5 px-3 text-right">Poin</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="(row, idx) in franceStandings"
+                  :key="row.clubId"
+                  :class="['hover:bg-slate-800/40', getFranceZoneClass(idx), row.clubId === store.manager.clubId ? 'bg-emerald-500/10' : '']"
+                >
+                  <td class="py-2 px-3 font-bold text-slate-400">{{ idx + 1 }}</td>
+                  <td class="py-2 px-3">
+                    <button @click="handleClubClick(row.clubId)" class="flex items-center gap-2 text-left hover:text-emerald-400 cursor-pointer">
+                      <ClubBadge :club="store.clubMap[row.clubId]" size="xs" />
+                      <span class="font-semibold text-white">{{ store.clubMap[row.clubId]?.name }}</span>
+                      <span v-if="store.clubMap[row.clubId]?.isReserveTeam" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">Reserve</span>
+                    </button>
+                  </td>
+                  <td class="py-2 px-2 text-center">{{ row.played }}</td>
+                  <td class="py-2 px-2 text-center text-emerald-400">{{ row.won }}</td>
+                  <td class="py-2 px-2 text-center text-slate-400">{{ row.drawn }}</td>
+                  <td class="py-2 px-2 text-center text-rose-400">{{ row.lost }}</td>
+                  <td class="py-2 px-2 text-center">{{ row.goalsFor }}</td>
+                  <td class="py-2 px-2 text-center">{{ row.goalsAgainst }}</td>
+                  <td class="py-2 px-2 text-center font-mono">{{ row.goalsFor - row.goalsAgainst >= 0 ? `+${row.goalsFor - row.goalsAgainst}` : row.goalsFor - row.goalsAgainst }}</td>
+                  <td class="py-2 px-3 text-right font-black text-white">{{ row.points }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-1.5">
+            <button
+              v-for="sf in ([{ id: 'all', l: 'Semua' }, { id: 'upcoming', l: 'Mendatang' }, { id: 'played', l: 'Hasil' }] as const)"
+              :key="sf.id"
+              @click="franceScheduleFilter = sf.id"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+                franceScheduleFilter === sf.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+              ]"
+            >
+              {{ sf.l }}
+            </button>
+          </div>
+          <select v-model="franceMatchdayFilter" class="bg-[#111927] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200">
+            <option value="all">Semua Pekan</option>
+            <option v-for="md in franceMatchdayOptions" :key="md" :value="md">Matchday {{ md }}</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div
+            v-for="f in franceFixtures"
+            :key="f.id"
+            class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2"
+          >
+            <div class="text-[10px] text-slate-500 w-16 shrink-0">
+              <div>MD {{ f.matchday }}</div>
+              <div>{{ f.matchDate ?? getCalendarDateForWeek(store.seasonYear, f.week) }}</div>
+            </div>
+            <div class="flex-1 flex items-center justify-between gap-2 min-w-0">
+              <button @click="handleClubClick(f.homeClubId)" class="truncate text-right flex-1 font-semibold text-white hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.homeClubId]?.shortName }}
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{ f.played ? `${f.homeGoals} - ${f.awayGoals}` : 'vs' }}
+              </span>
+              <button @click="handleClubClick(f.awayClubId)" class="truncate text-left flex-1 font-semibold text-slate-300 hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.awayClubId]?.shortName }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== VIEW 2.780c: /competitions/europe/netherlands ==================== -->
+    <template v-else-if="viewMode === 'netherlands'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button
+            @click="viewMode = 'europe'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Eropa
+          </button>
+          <span class="text-xs text-slate-400">Kompetisi → Eropa → <strong class="text-white">Belanda</strong></span>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-2">
+          <CountryFlag country="Netherlands" size="sm" />
+          <h2 class="text-base font-bold text-white">Liga Belanda (3 Kasta Senior/Jong + O21 Divisie 1 • 56 Klub Senior + 8 O21)</h2>
+        </div>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Status Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format &amp; Promosi/Degradasi</th>
+                  <th class="py-3.5 px-4 font-medium">Musim</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="item in dutchLeagueRows"
+                  :key="item.id"
+                  @click="openDutchCompetition(item.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ item.icon }}</span>
+                      <span class="font-semibold text-white">{{ item.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4">
+                    <span
+                      :class="[
+                        'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                        item.statusComp === 'Profesional'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : item.statusComp === 'Semi-Profesional'
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                            : 'bg-sky-500/15 border-sky-500/40 text-sky-300',
+                      ]"
+                    >
+                      {{ item.statusComp }}
+                    </span>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300">{{ item.participants }}</td>
+                  <td class="py-4 px-4 text-slate-400">{{ item.info }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ item.season }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openDutchCompetition(item.id)"
+                      class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+                    >
+                      Buka →
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-200">Piala Domestik Belanda</h3>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Piala</th>
+                  <th class="py-3.5 px-4 font-medium">Kategori</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format</th>
+                  <th class="py-3.5 px-4 font-medium">Status</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="cup in dutchCupRows"
+                  :key="cup.id"
+                  @click="openDutchCup(cup.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ cup.icon }}</span>
+                      <span class="font-semibold text-white">{{ cup.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300">{{ cup.category }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ cup.participants }}</td>
+                  <td class="py-4 px-4 text-slate-400">{{ cup.info }}</td>
+                  <td class="py-4 px-4 text-emerald-300 font-semibold">{{ cup.status }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openDutchCup(cup.id)"
+                      class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+                    >
+                      Buka →
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="viewMode === 'netherlands_cup_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            @click="viewMode = 'netherlands'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Belanda
+          </button>
+          <button
+            v-for="sec in ([{ id: 'bracket', l: 'Bagan Pertandingan' }, { id: 'schedule', l: 'Semua Jadwal' }, { id: 'player_stats', l: 'Statistik Pemain' }, { id: 'awards', l: 'Arsip Awarding' }] as const)"
+            :key="sec.id"
+            @click="dutchCupSection = sec.id"
+            :class="[
+              'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+              dutchCupSection === sec.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ sec.l }}
+          </button>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ dutchCupRows.find((c) => c.id === selectedDutchCup)?.name }}</h2>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="dutchCupSection === 'player_stats'"
+        :competitionKey="selectedDutchCup"
+        :competitionLabel="dutchCupRows.find((c) => c.id === selectedDutchCup)?.name ?? 'Piala Belanda'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="dutchCupSection === 'awards'"
+        :initialCompetition="selectedDutchCup"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="dutchCupSection === 'bracket'" class="space-y-3">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="r in dutchCupRoundOptions"
+            :key="r.key"
+            @click="selectedDutchCupRound = r.key"
+            :class="[
+              'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+              selectedDutchCupRound === r.key ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div v-for="tie in dutchCupTiesForRound" :key="tie.id" class="bg-[#111927] border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>{{ tie.roundLabel }}</span>
+              <span>Pekan {{ tie.week }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 font-semibold text-white">
+              <button @click="handleClubClick(tie.homeClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <ClubBadge :club="store.clubMap[tie.homeClubId]" size="xs" />
+                <span class="truncate">{{ store.clubMap[tie.homeClubId]?.name }}</span>
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{
+                  (() => {
+                    const fx = store.fixtures.find((f) => f.id === tie.fixtureId)
+                    if (!fx?.played) return 'vs'
+                    return fx.wentToPenalties ? `${fx.homeGoals}-${fx.awayGoals} (${fx.homePenalties}-${fx.awayPenalties}p)` : `${fx.homeGoals} - ${fx.awayGoals}`
+                  })()
+                }}
+              </span>
+              <button @click="handleClubClick(tie.awayClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <span class="truncate">{{ store.clubMap[tie.awayClubId]?.name }}</span>
+                <ClubBadge :club="store.clubMap[tie.awayClubId]" size="xs" />
+              </button>
+            </div>
+          </div>
+          <div v-if="dutchCupTiesForRound.length === 0" class="col-span-full p-6 text-center text-xs text-slate-500 bg-[#111927] border border-slate-800 rounded-xl">
+            Babak ini belum dimulai.
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div v-for="f in dutchCupFixtures" :key="f.id" class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
+          <span class="text-[10px] text-slate-400 w-24 truncate">{{ f.roundName }}</span>
+          <button @click="handleClubClick(f.homeClubId)" class="truncate text-right flex-1 font-semibold text-white hover:text-emerald-300 cursor-pointer">
+            {{ store.clubMap[f.homeClubId]?.shortName }}
+          </button>
+          <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+            {{ f.played ? `${f.homeGoals} - ${f.awayGoals}` : 'vs' }}
+          </span>
+          <button @click="handleClubClick(f.awayClubId)" class="truncate text-left flex-1 font-semibold text-slate-300 hover:text-emerald-300 cursor-pointer">
+            {{ store.clubMap[f.awayClubId]?.shortName }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="viewMode === 'netherlands_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button
+            @click="viewMode = 'netherlands'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Belanda
+          </button>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="l in dutchLeagueRows"
+              :key="l.id"
+              @click="openDutchCompetition(l.id)"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition',
+                selectedDutchLeague === l.id ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+              ]"
+            >
+              {{ l.name }}
+            </button>
+          </div>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ dutchLeagueRows.find((r) => r.id === selectedDutchLeague)?.name }}</h2>
+      </div>
+
+      <div
+        v-if="selectedDutchLeague === 'nl_o21' && (dutchDetailSection === 'standings' || dutchDetailSection === 'schedule')"
+        class="flex flex-wrap gap-1.5"
+      >
+        <button
+          v-for="tab in ([
+            { id: 'nl_o21_fall', l: 'Najaarscompetitie (Fall)' },
+            { id: 'nl_o21_spring', l: 'Voorjaarscompetitie (Spring)' },
+            { id: 'nl_o21_final', l: 'Final Nasional O21' },
+          ] as const)"
+          :key="tab.id"
+          @click="selectedDutchO21Tab = tab.id; dutchMatchdayFilter = 'all'"
+          :class="[
+            'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+            selectedDutchO21Tab === tab.id ? 'bg-amber-500/20 border-amber-500 text-amber-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          v-for="tab in ([
+            { id: 'standings', l: 'Klasemen' },
+            { id: 'schedule', l: 'Jadwal & Hasil' },
+            { id: 'player_stats', l: 'Statistik Pemain' },
+            { id: 'awards', l: 'Arsip Awarding' },
+          ] as const)"
+          :key="tab.id"
+          @click="dutchDetailSection = tab.id"
+          :class="[
+            'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+            dutchDetailSection === tab.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="dutchDetailSection === 'player_stats'"
+        :competitionKey="selectedDutchLeague"
+        :competitionLabel="dutchLeagueRows.find((r) => r.id === selectedDutchLeague)?.name ?? 'Liga Belanda'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="dutchDetailSection === 'awards'"
+        :initialCompetition="selectedDutchLeague"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="dutchDetailSection === 'standings'" class="space-y-3">
+        <div v-if="selectedDutchLeague === 'nl_o21' && selectedDutchO21Tab === 'nl_o21_final'" class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">Final Nasional O21 Divisie 1</h3>
+          <div v-if="store.dutchO21?.championClubId" class="text-xs text-emerald-300 font-bold">
+            Juara Nasional O21: {{ store.clubMap[store.dutchO21.championClubId]?.name }}
+          </div>
+          <div v-else-if="store.dutchO21?.finalCreated && store.dutchO21?.finalFixtureId" class="text-xs text-white">
+            {{
+              (() => {
+                const fx = store.fixtures.find((f) => f.id === store.dutchO21.finalFixtureId)
+                if (!fx) return 'Menunggu jadwal final...'
+                return `${store.clubMap[fx.homeClubId]?.name} ${fx.played ? `${fx.homeGoals}-${fx.awayGoals}` : 'vs'} ${store.clubMap[fx.awayClubId]?.name}`
+              })()
+            }}
+          </div>
+          <p v-else class="text-xs text-slate-500">Final Nasional digelar setelah Najaarscompetitie &amp; Voorjaarscompetitie selesai.</p>
+        </div>
+
+        <div v-else class="bg-[#111927] border border-slate-800 rounded-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-900/80 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2.5 px-3">#</th>
+                  <th class="py-2.5 px-3">Klub</th>
+                  <th class="py-2.5 px-2 text-center">M</th>
+                  <th class="py-2.5 px-2 text-center">Mng</th>
+                  <th class="py-2.5 px-2 text-center">S</th>
+                  <th class="py-2.5 px-2 text-center">K</th>
+                  <th class="py-2.5 px-2 text-center">GM</th>
+                  <th class="py-2.5 px-2 text-center">GK</th>
+                  <th class="py-2.5 px-2 text-center">SG</th>
+                  <th class="py-2.5 px-3 text-center">Poin</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="(row, idx) in dutchStandings"
+                  :key="row.clubId"
+                  @click="handleClubClick(row.clubId)"
+                  :class="['hover:bg-slate-800/40 cursor-pointer', getDutchZoneClass(idx)]"
+                >
+                  <td class="py-2.5 px-3 font-mono text-slate-400">{{ idx + 1 }}</td>
+                  <td class="py-2.5 px-3">
+                    <div class="flex items-center gap-2">
+                      <ClubBadge :club="store.clubMap[row.clubId]" size="xs" />
+                      <span class="font-semibold text-white">{{ store.clubMap[row.clubId]?.name }}</span>
+                      <span v-if="store.clubMap[row.clubId]?.isReserveTeam" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">Jong</span>
+                    </div>
+                  </td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.played }}</td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.won }}</td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.drawn }}</td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.lost }}</td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.goalsFor }}</td>
+                  <td class="py-2.5 px-2 text-center text-slate-300">{{ row.goalsAgainst }}</td>
+                  <td class="py-2.5 px-2 text-center font-mono text-slate-300">{{ row.goalsFor - row.goalsAgainst }}</td>
+                  <td class="py-2.5 px-3 text-center font-bold text-emerald-300">{{ row.points }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-1.5">
+            <button
+              v-for="sf in ([{ id: 'all', l: 'Semua' }, { id: 'upcoming', l: 'Akan Datang' }, { id: 'played', l: 'Selesai' }] as const)"
+              :key="sf.id"
+              @click="dutchScheduleFilter = sf.id"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+                dutchScheduleFilter === sf.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+              ]"
+            >
+              {{ sf.l }}
+            </button>
+          </div>
+          <select v-model="dutchMatchdayFilter" class="bg-[#111927] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200">
+            <option value="all">Semua Pekan</option>
+            <option v-for="md in dutchMatchdayOptions" :key="md" :value="md">Matchday {{ md }}</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div
+            v-for="f in dutchFixtures"
+            :key="f.id"
+            class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2"
+          >
+            <div class="text-[10px] text-slate-500 w-16 shrink-0">
+              <div>MD {{ f.matchday }}</div>
+              <div>{{ f.matchDate ?? getCalendarDateForWeek(store.seasonYear, f.week) }}</div>
+            </div>
+            <div class="flex-1 flex items-center justify-between gap-2 min-w-0">
+              <button @click="handleClubClick(f.homeClubId)" class="truncate text-right flex-1 font-semibold text-white hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.homeClubId]?.shortName }}
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{ f.played ? `${f.homeGoals} - ${f.awayGoals}` : 'vs' }}
+              </span>
+              <button @click="handleClubClick(f.awayClubId)" class="truncate text-left flex-1 font-semibold text-slate-300 hover:text-emerald-300 cursor-pointer">
+                {{ store.clubMap[f.awayClubId]?.shortName }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== VIEW 2.781b: /competitions/asia/south_korea ==================== -->
+    <template v-else-if="viewMode === 'south_korea'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button
+            @click="viewMode = 'asia'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Asia
+          </button>
+          <span class="text-xs text-slate-400">Kompetisi → Asia → <strong class="text-white">Korea Selatan</strong></span>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-2">
+          <CountryFlag country="South Korea" size="sm" />
+          <h2 class="text-base font-bold text-white">Liga Korea Selatan (4 Kasta Senior • 56 Klub)</h2>
+        </div>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Status Kompetisi</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format &amp; Promosi/Degradasi</th>
+                  <th class="py-3.5 px-4 font-medium">Musim</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="item in koreaLeagueRows"
+                  :key="item.id"
+                  @click="openKoreaCompetition(item.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ item.icon }}</span>
+                      <span class="font-semibold text-white">{{ item.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4">
+                    <span
+                      :class="[
+                        'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                        item.statusComp === 'Profesional'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+                      ]"
+                    >
+                      {{ item.statusComp }}
+                    </span>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300">{{ item.participants }}</td>
+                  <td class="py-4 px-4 text-slate-400">{{ item.info }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ item.season }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openKoreaCompetition(item.id)"
+                      class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+                    >
+                      Buka →
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-200">Piala Domestik Korea Selatan</h3>
+        <div class="bg-[#111927] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-slate-400 border-b border-slate-800/80">
+                <tr>
+                  <th class="py-3.5 px-5 font-medium">Piala</th>
+                  <th class="py-3.5 px-4 font-medium">Kategori</th>
+                  <th class="py-3.5 px-4 font-medium">Peserta</th>
+                  <th class="py-3.5 px-4 font-medium">Format</th>
+                  <th class="py-3.5 px-4 font-medium">Status</th>
+                  <th class="py-3.5 px-5 text-right font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr
+                  v-for="cup in koreaCupRows"
+                  :key="cup.id"
+                  @click="openKoreaCup(cup.id)"
+                  class="hover:bg-slate-800/35 transition cursor-pointer"
+                >
+                  <td class="py-4 px-5">
+                    <div class="flex items-center gap-3">
+                      <span class="text-lg">{{ cup.icon }}</span>
+                      <span class="font-semibold text-white">{{ cup.name }}</span>
+                    </div>
+                  </td>
+                  <td class="py-4 px-4 text-slate-300">{{ cup.category }}</td>
+                  <td class="py-4 px-4 text-slate-300">{{ cup.participants }}</td>
+                  <td class="py-4 px-4 text-slate-400">{{ cup.info }}</td>
+                  <td class="py-4 px-4 text-emerald-300 font-semibold">{{ cup.status }}</td>
+                  <td class="py-4 px-5 text-right">
+                    <button
+                      @click.stop="openKoreaCup(cup.id)"
+                      class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+                    >
+                      Buka →
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="viewMode === 'south_korea_cup_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            @click="viewMode = 'south_korea'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Korea Selatan
+          </button>
+          <button
+            v-for="sec in ([{ id: 'bracket', l: 'Bagan Pertandingan' }, { id: 'schedule', l: 'Semua Jadwal' }, { id: 'player_stats', l: 'Statistik Pemain' }, { id: 'awards', l: 'Arsip Awarding' }] as const)"
+            :key="sec.id"
+            @click="koreaCupSection = sec.id"
+            :class="[
+              'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+              koreaCupSection === sec.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ sec.l }}
+          </button>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ koreaCupRows.find((c) => c.id === selectedKoreaCup)?.name }}</h2>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="koreaCupSection === 'player_stats'"
+        :competitionKey="selectedKoreaCup"
+        :competitionLabel="koreaCupRows.find((c) => c.id === selectedKoreaCup)?.name ?? 'Piala Korea Selatan'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="koreaCupSection === 'awards'"
+        :initialCompetition="selectedKoreaCup"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="koreaCupSection === 'bracket'" class="space-y-3">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="r in koreaCupRoundOptions"
+            :key="r.key"
+            @click="selectedKoreaCupRound = r.key"
+            :class="[
+              'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+              selectedKoreaCupRound === r.key ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+            ]"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div v-for="tie in koreaCupTiesForRound" :key="tie.id" class="bg-[#111927] border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>{{ tie.roundLabel }}</span>
+              <span>Pekan {{ tie.week }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 font-semibold text-white">
+              <button @click="handleClubClick(tie.homeClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <ClubBadge :club="store.clubMap[tie.homeClubId]" size="xs" />
+                <span class="truncate">{{ store.clubMap[tie.homeClubId]?.name }}</span>
+              </button>
+              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+                {{
+                  (() => {
+                    if (tie.isTwoLegged) {
+                      const l1 = store.fixtures.find((f) => f.id === tie.leg1FixtureId)
+                      const l2 = store.fixtures.find((f) => f.id === tie.leg2FixtureId)
+                      if (!l1?.played) return '2 Leg'
+                      return `${l1.homeGoals}-${l1.awayGoals} / ${l2?.played ? `${l2.awayGoals}-${l2.homeGoals}` : 'L2'}`
+                    }
+                    const fx = store.fixtures.find((f) => f.id === tie.fixtureId)
+                    if (!fx?.played) return 'vs'
+                    return fx.wentToPenalties ? `${fx.homeGoals}-${fx.awayGoals} (${fx.homePenalties}-${fx.awayPenalties}p)` : `${fx.homeGoals} - ${fx.awayGoals}`
+                  })()
+                }}
+              </span>
+              <button @click="handleClubClick(tie.awayClubId)" class="flex items-center gap-1.5 truncate hover:text-emerald-300 cursor-pointer">
+                <span class="truncate">{{ store.clubMap[tie.awayClubId]?.name }}</span>
+                <ClubBadge :club="store.clubMap[tie.awayClubId]" size="xs" />
+              </button>
+            </div>
+          </div>
+          <div v-if="koreaCupTiesForRound.length === 0" class="col-span-full p-6 text-center text-xs text-slate-500 bg-[#111927] border border-slate-800 rounded-xl">
+            Babak ini belum dimulai.
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div v-for="f in koreaCupFixtures" :key="f.id" class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
+          <span class="text-[10px] text-slate-400 w-24 truncate">{{ f.roundName }}</span>
+          <button @click="handleClubClick(f.homeClubId)" class="truncate text-right flex-1 font-semibold text-white hover:text-emerald-300 cursor-pointer">
+            {{ store.clubMap[f.homeClubId]?.shortName }}
+          </button>
+          <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-emerald-300 shrink-0">
+            {{ f.played ? `${f.homeGoals} - ${f.awayGoals}` : 'vs' }}
+          </span>
+          <button @click="handleClubClick(f.awayClubId)" class="truncate text-left flex-1 font-semibold text-slate-300 hover:text-emerald-300 cursor-pointer">
+            {{ store.clubMap[f.awayClubId]?.shortName }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="viewMode === 'south_korea_detail'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button
+            @click="viewMode = 'south_korea'"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" /> Kembali ke Korea Selatan
+          </button>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="l in koreaLeagueRows"
+              :key="l.id"
+              @click="openKoreaCompetition(l.id)"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition',
+                selectedKoreaLeague === l.id ? 'bg-sky-500/20 border-sky-500 text-sky-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+              ]"
+            >
+              {{ l.name }}
+            </button>
+          </div>
+        </div>
+        <h2 class="text-sm font-bold text-white">{{ koreaLeagueRows.find((r) => r.id === selectedKoreaLeague)?.name }}</h2>
+      </div>
+
+      <div
+        v-if="selectedKoreaLeague === 'kr_k_league_1' && (koreaDetailSection === 'standings' || koreaDetailSection === 'schedule')"
+        class="flex flex-wrap gap-1.5"
+      >
+        <button
+          v-for="tab in ([
+            { id: 'kr_k_league_1', l: 'Reguler / Gabungan (38 Laga)' },
+            { id: 'kr_k_league_1_final_a', l: 'Final A (Peringkat 1–6)' },
+            { id: 'kr_k_league_1_final_b', l: 'Final B (Peringkat 7–12)' },
+          ] as const)"
+          :key="tab.id"
+          @click="selectedKoreaK1Tab = tab.id; koreaMatchdayFilter = 'all'"
+          :class="[
+            'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+            selectedKoreaK1Tab === tab.id ? 'bg-amber-500/20 border-amber-500 text-amber-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          v-for="tab in ([
+            { id: 'standings', l: 'Klasemen' },
+            { id: 'schedule', l: 'Jadwal & Hasil' },
+            { id: 'player_stats', l: 'Statistik Pemain' },
+            { id: 'awards', l: 'Arsip Awarding' },
+          ] as const)"
+          :key="tab.id"
+          @click="koreaDetailSection = tab.id"
+          :class="[
+            'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+            koreaDetailSection === tab.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+          ]"
+        >
+          {{ tab.l }}
+        </button>
+      </div>
+
+      <CompetitionPlayerStatsView
+        v-if="koreaDetailSection === 'player_stats'"
+        :competitionKey="selectedKoreaLeague"
+        :competitionLabel="koreaLeagueRows.find((r) => r.id === selectedKoreaLeague)?.name ?? 'Liga Korea Selatan'"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <SeasonAwardsView
+        v-else-if="koreaDetailSection === 'awards'"
+        :initialCompetition="selectedKoreaLeague"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
+      />
+      <div v-else-if="koreaDetailSection === 'standings'" class="bg-[#111927] border border-slate-800 rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-900/80 text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2.5 px-3">#</th>
+                <th class="py-2.5 px-3">Klub</th>
+                <th class="py-2.5 px-2 text-center">M</th>
+                <th class="py-2.5 px-2 text-center">Mng</th>
+                <th class="py-2.5 px-2 text-center">S</th>
+                <th class="py-2.5 px-2 text-center">K</th>
+                <th class="py-2.5 px-2 text-center">GM</th>
+                <th class="py-2.5 px-2 text-center">GK</th>
+                <th class="py-2.5 px-2 text-center">SG</th>
+                <th class="py-2.5 px-3 text-center">Poin</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60">
+              <tr
+                v-for="(row, idx) in koreaStandings"
+                :key="row.clubId"
+                @click="handleClubClick(row.clubId)"
+                :class="['hover:bg-slate-800/40 cursor-pointer', getKoreaZoneClass(idx)]"
+              >
+                <td class="py-2.5 px-3 font-mono text-slate-400">{{ idx + 1 }}</td>
+                <td class="py-2.5 px-3">
+                  <div class="flex items-center gap-2">
+                    <ClubBadge :club="store.clubMap[row.clubId]" size="xs" />
+                    <span class="font-semibold text-white">{{ store.clubMap[row.clubId]?.name }}</span>
+                    <span v-if="row.clubId === 'kr-gimcheon'" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-slate-700">Militer</span>
+                    <span v-else-if="store.clubMap[row.clubId]?.isReserveTeam" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">Tim B</span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.played }}</td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.won }}</td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.drawn }}</td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.lost }}</td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.goalsFor }}</td>
+                <td class="py-2.5 px-2 text-center text-slate-300">{{ row.goalsAgainst }}</td>
+                <td class="py-2.5 px-2 text-center font-mono text-slate-300">{{ row.goalsFor - row.goalsAgainst }}</td>
+                <td class="py-2.5 px-3 text-center font-bold text-emerald-300">{{ row.points }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div v-else class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-1.5">
+            <button
+              v-for="sf in ([{ id: 'all', l: 'Semua' }, { id: 'upcoming', l: 'Akan Datang' }, { id: 'played', l: 'Selesai' }] as const)"
+              :key="sf.id"
+              @click="koreaScheduleFilter = sf.id"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
+                koreaScheduleFilter === sf.id ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-[#111927] border-slate-800 text-slate-400',
+              ]"
+            >
+              {{ sf.l }}
+            </button>
+          </div>
+          <select v-model="koreaMatchdayFilter" class="bg-[#111927] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200">
+            <option value="all">Semua Pekan</option>
+            <option v-for="md in koreaMatchdayOptions" :key="md" :value="md">Matchday {{ md }}</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div
+            v-for="f in koreaFixtures"
             :key="f.id"
             class="bg-[#111927] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2"
           >
@@ -7237,8 +8994,10 @@ function handleClubClick(clubId: string) {
       />
       <SeasonAwardsView
         v-else-if="argentinaDetailSection === 'awards'"
-        :initial-competition="selectedArgentinaLeague"
-        lock-competition
+        :initialCompetition="selectedArgentinaLeague"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
       />
     </template>
 
@@ -7320,8 +9079,10 @@ function handleClubClick(clubId: string) {
       />
       <SeasonAwardsView
         v-else-if="argentinaCupSection === 'awards'"
-        :initial-competition="selectedArgentinaCup"
-        lock-competition
+        :initialCompetition="selectedArgentinaCup"
+        :hideCompetitionTabs="true"
+        @viewClub="(cid) => emit('viewClub', cid)"
+        @viewPlayer="(pid) => emit('viewPlayer', pid)"
       />
     </template>
 
@@ -7744,65 +9505,5 @@ function handleClubClick(clubId: string) {
         </div>
       </template>
     </template>
-
-    <!-- NATIONAL TEAM DETAIL MODAL -->
-    <div v-if="selectedNationModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="w-full max-w-xl bg-[#101827] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
-        <div class="px-5 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-          <div class="flex items-center gap-2.5 text-sm font-bold text-white">
-            <span class="text-xl">{{ selectedNationModal.flag }}</span>
-            <span>{{ selectedNationModal.name }} (FIFA #{{ selectedNationModal.fifaRanking }})</span>
-          </div>
-          <button @click="selectedNationModal = null" class="p-1 rounded hover:bg-slate-800 text-slate-400 cursor-pointer">
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
-        <div class="p-5 space-y-4 text-xs">
-          <div class="grid grid-cols-3 gap-2.5 text-center">
-            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-              <div class="text-slate-400 text-[10px]">Konfederasi</div>
-              <div class="font-bold text-white">{{ selectedNationModal.confederation }}</div>
-            </div>
-            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-              <div class="text-slate-400 text-[10px]">Poin FIFA</div>
-              <div class="font-bold text-sky-400">{{ selectedNationModal.points.toFixed(2) }}</div>
-            </div>
-            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-              <div class="text-slate-400 text-[10px]">Reputasi</div>
-              <div class="font-bold text-emerald-400">{{ selectedNationModal.reputation }}</div>
-            </div>
-          </div>
-
-          <div class="p-3 rounded-lg bg-slate-900/60 border border-slate-800 text-slate-300">
-            <strong>Target Federasi:</strong> {{ selectedNationModal.target }}
-          </div>
-
-          <div>
-            <div class="text-[11px] font-bold uppercase text-slate-400 mb-2">Pemain Bintang ({{ selectedNationModal.nationality }})</div>
-            <div v-if="selectedNationPlayers.length === 0" class="text-slate-500 py-3 text-center">
-              Belum ada pemain terdaftar di database liga.
-            </div>
-            <div v-else class="space-y-1 max-h-56 overflow-y-auto pr-1">
-              <div
-                v-for="p in selectedNationPlayers"
-                :key="p.id"
-                class="flex items-center justify-between py-1.5 px-2.5 rounded bg-slate-900/70 border border-slate-800/70"
-              >
-                <div class="flex items-center gap-2">
-                  <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold border', getPositionBadgeClass(p.position)]">
-                    {{ p.position }}
-                  </span>
-                  <button @click="selectedNationModal = null; emit('viewPlayer', p.id)" class="font-semibold text-white hover:text-emerald-400 cursor-pointer">
-                    {{ p.name }}
-                  </button>
-                </div>
-                <span class="font-bold text-emerald-400">OVR {{ p.overall }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>

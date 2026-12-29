@@ -58,16 +58,48 @@ export const REGIONAL_FALLBACK_POOLS: Record<RegionalNamePoolKey, NamePool> = {
 export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
   // ===== AFC =====
   Indonesia: {
-    first: ['Rizky', 'Bagas', 'Pratama', 'Dimas', 'Fajar', 'Evan', 'Witan', 'Egy', 'Marselino', 'Nadeo', 'Asnawi', 'Ernando', 'Rafael', 'Ivar', 'Jordi', 'Hokky', 'Ramadhan', 'Arkhan', 'Yakob', 'Yance', 'Stefano', 'Dendy', 'Saddil', 'Fachruddin'],
-    last: ['Ridho', 'Kaffa', 'Arhan', 'Drajad', 'Nugroho', 'Dimas', 'Sulaeman', 'Maulana', 'Ferdinan', 'Argawinata', 'Mangkualam', 'Sutaryadi', 'Struick', 'Jenner', 'Amat', 'Caraka', 'Sananta', 'Fikri', 'Sayuri', 'Lilipaly', 'Sulistyawan', 'Ramdani', 'Aryanto', 'Kurniawan'],
+    first: [
+      'Rizky', 'Bagas', 'Pratama', 'Dimas', 'Fajar', 'Evan', 'Witan', 'Egy', 'Marselino', 'Nadeo',
+      'Asnawi', 'Ernando', 'Rafael', 'Ivar', 'Jordi', 'Hokky', 'Ramadhan', 'Arkhan', 'Yakob', 'Yance',
+      'Stefano', 'Dendy', 'Saddil', 'Fachruddin', 'Ahmad', 'Budi', 'Cahyo', 'Dedi', 'Eko', 'Firman',
+      'Galih', 'Hendra', 'Ilham', 'Joko', 'Kurnia', 'Lutfi', 'Malik', 'Naufal', 'Oki', 'Putra',
+      'Reza', 'Satria', 'Taufik', 'Wahyu', 'Yusuf', 'Zaki', 'Bayu', 'Guntur', 'Teguh', 'Arif',
+    ],
+    last: [
+      'Ridho', 'Kaffa', 'Arhan', 'Drajad', 'Nugroho', 'Dimas', 'Sulaeman', 'Maulana', 'Ferdinan', 'Argawinata',
+      'Mangkualam', 'Sutaryadi', 'Struick', 'Jenner', 'Amat', 'Caraka', 'Sananta', 'Fikri', 'Sayuri', 'Lilipaly',
+      'Sulistyawan', 'Ramdani', 'Aryanto', 'Kurniawan', 'Pratama', 'Saputra', 'Wijaya', 'Hidayat', 'Santoso', 'Wibowo',
+      'Setiawan', 'Kusuma', 'Permana', 'Hakim', 'Siregar', 'Nasution', 'Tanjung', 'Pangestu', 'Gunawan', 'Hartono',
+      'Hermawan', 'Irawan', 'Laksono', 'Mulyadi', 'Purnomo', 'Raharjo', 'Susanto', 'Utomo', 'Yulianto', 'Zulkarnain',
+    ],
   },
   Japan: {
-    first: ['Takumi', 'Takefusa', 'Kaoru', 'Ritsu', 'Daichi', 'Wataru', 'Ko', 'Yuto', 'Hiroki', 'Ao', 'Ayase', 'Kyogo', 'Junya', 'Keito', 'Zion'],
-    last: ['Minamino', 'Kubo', 'Mitoma', 'Doan', 'Kamada', 'Endo', 'Itakura', 'Nagatomo', 'Ito', 'Tanaka', 'Ueda', 'Furuhashi', 'Nakamura', 'Suzuki', 'Tomiyasu'],
+    first: [
+      'Takumi', 'Takefusa', 'Kaoru', 'Ritsu', 'Daichi', 'Wataru', 'Ko', 'Yuto', 'Hiroki', 'Ao',
+      'Ayase', 'Kyogo', 'Junya', 'Keito', 'Zion', 'Ren', 'Haruto', 'Sota', 'Yuma', 'Kaito',
+      'Daiki', 'Shota', 'Ryota', 'Kenta', 'Tatsuya', 'Takashi', 'Kenji', 'Makoto', 'Naoki', 'Shinji',
+      'Tomoaki', 'Yuji', 'Kazuki', 'Masato', 'Hayato', 'Riku', 'Tsubasa', 'Sho', 'Koki', 'Kota',
+    ],
+    last: [
+      'Minamino', 'Kubo', 'Mitoma', 'Doan', 'Kamada', 'Endo', 'Itakura', 'Nagatomo', 'Ito', 'Tanaka',
+      'Ueda', 'Furuhashi', 'Nakamura', 'Suzuki', 'Tomiyasu', 'Sato', 'Takahashi', 'Watanabe', 'Yamamoto', 'Kobayashi',
+      'Kato', 'Yoshida', 'Yamada', 'Sasaki', 'Yamaguchi', 'Matsumoto', 'Inoue', 'Kimura', 'Hayashi', 'Shimizu',
+      'Yamazaki', 'Mori', 'Abe', 'Ikeda', 'Hashimoto', 'Ishikawa', 'Ogawa', 'Maeda', 'Fujita', 'Okada',
+    ],
   },
   'South Korea': {
-    first: ['Heung-Min', 'Kang-In', 'Min-Jae', 'Hee-Chan', 'Jae-Sung', 'In-Beom', 'Gue-Sung', 'Young-Woo', 'Seung-Ho', 'Jun-Ho', 'Hyun-Gyu'],
-    last: ['Son', 'Lee', 'Kim', 'Hwang', 'Cho', 'Park', 'Jung', 'Seol', 'Paik', 'Bae', 'Oh', 'Hong'],
+    first: [
+      'Heung-Min', 'Kang-In', 'Min-Jae', 'Hee-Chan', 'Jae-Sung', 'In-Beom', 'Gue-Sung', 'Young-Woo', 'Seung-Ho', 'Jun-Ho',
+      'Hyun-Gyu', 'Jin-Su', 'Min-Woo', 'Tae-Hwan', 'Seung-Gyu', 'Hyeon-Woo', 'Ju-Sung', 'Ji-Sung', 'Dong-Jun', 'Won-Sang',
+      'Chang-Hoon', 'Sang-Ho', 'Min-Kyu', 'Jeong-Ho', 'Ki-Hun', 'Yong-Hwan', 'Sung-Yueng', 'Ja-Cheol', 'Chung-Yong', 'Doo-Jae',
+      'Hyun-Seok', 'Si-Young', 'Jae-Won', 'Tae-Wook', 'Bo-Kyung', 'Seung-Won', 'Hyeok-Kyu', 'Jin-Ho', 'Yu-Min', 'Seok-Hyun',
+    ],
+    last: [
+      'Son', 'Lee', 'Kim', 'Hwang', 'Cho', 'Park', 'Jung', 'Seol', 'Paik', 'Bae',
+      'Oh', 'Hong', 'Kang', 'Yoon', 'Jang', 'Lim', 'Han', 'Shin', 'Seo', 'Kwon',
+      'Song', 'Ahn', 'Yoo', 'Jeon', 'Ko', 'Moon', 'Yang', 'Baek', 'Heo', 'Nam',
+      'Sim', 'Noh', 'Ha', 'Kwak', 'Cha', 'Joo', 'Woo', 'Goo', 'Na', 'Jin',
+    ],
   },
   China: {
     first: ['Lei', 'Yuning', 'Linpeng', 'Shihao', 'Xi', 'Haoyang', 'Chenjie', 'Shenglong', 'Zhunyi', 'Junling'],
@@ -102,8 +134,16 @@ export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
     last: ['Taremi', 'Azmoun', 'Jahanbakhsh', 'Ghoddos', 'Ezatolahi', 'Mohammadi', 'Khalilzadeh', 'Kanaani', 'Rezaeian', 'Mohebi'],
   },
   'Saudi Arabia': {
-    first: ['Salem', 'Saleh', 'Firas', 'Saud', 'Hassan', 'Ali', 'Mohamed', 'Yasser', 'Nasser', 'Sultan'],
-    last: ['Al-Dawsari', 'Al-Shehri', 'Al-Buraikan', 'Abdulhamid', 'Al-Tambakti', 'Al-Bulaihi', 'Kanno', 'Al-Shahrani', 'Al-Ghannam', 'Al-Aqidi'],
+    first: [
+      'Salem', 'Saleh', 'Firas', 'Saud', 'Hassan', 'Ali', 'Mohamed', 'Yasser', 'Nasser', 'Sultan',
+      'Fahad', 'Abdullah', 'Abdulrahman', 'Khalid', 'Tariq', 'Nawaf', 'Salman', 'Omar', 'Ibrahim', 'Waleed',
+      'Majed', 'Bandar', 'Turki', 'Faisal', 'Saad', 'Riyadh', 'Ziyad', 'Hussain', 'Mansour', 'Rakan',
+    ],
+    last: [
+      'Al-Dawsari', 'Al-Shehri', 'Al-Buraikan', 'Abdulhamid', 'Al-Tambakti', 'Al-Bulaihi', 'Kanno', 'Al-Shahrani', 'Al-Ghannam', 'Al-Aqidi',
+      'Al-Faraj', 'Al-Malki', 'Al-Muwallad', 'Al-Qahtani', 'Al-Harbi', 'Al-Ghamdi', 'Al-Otaibi', 'Al-Zahrani', 'Al-Amri', 'Al-Khaibri',
+      'Al-Najei', 'Al-Sahlawi', 'Al-Abed', 'Al-Jassim', 'Hawsawi', 'Fallatah', 'Sharahili', 'Madkhali', 'Al-Subaie', 'Al-Rashidi',
+    ],
   },
   Qatar: {
     first: ['Akram', 'Almoez', 'Hassan', 'Abdelkarim', 'Boualem', 'Pedro', 'Meshaal', 'Tarek', 'Jassem', 'Yusuf'],
@@ -132,8 +172,18 @@ export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
 
   // ===== UEFA =====
   England: {
-    first: ['Harry', 'Jude', 'Bukayo', 'Phil', 'Declan', 'Cole', 'Trent', 'Marcus', 'Jack', 'Ollie', 'Jordan', 'Kyle', 'Mason', 'Luke', 'Ben'],
-    last: ['Kane', 'Bellingham', 'Saka', 'Foden', 'Rice', 'Palmer', 'Alexander-Arnold', 'Rashford', 'Grealish', 'Watkins', 'Pickford', 'Walker', 'Mount', 'Shaw', 'White'],
+    first: [
+      'Harry', 'Jude', 'Bukayo', 'Phil', 'Declan', 'Cole', 'Trent', 'Marcus', 'Jack', 'Ollie',
+      'Jordan', 'Kyle', 'Mason', 'Luke', 'Ben', 'Oliver', 'George', 'Arthur', 'Noah', 'Charlie',
+      'Theo', 'Freddie', 'Alfie', 'Oscar', 'Leo', 'Henry', 'Archie', 'Thomas', 'James', 'William',
+      'Samuel', 'Daniel', 'Matthew', 'Liam', 'Ethan', 'Connor', 'Callum', 'Nathan', 'Ryan', 'Lewis',
+    ],
+    last: [
+      'Kane', 'Bellingham', 'Saka', 'Foden', 'Rice', 'Palmer', 'Rashford', 'Grealish', 'Watkins', 'Pickford',
+      'Walker', 'Mount', 'Shaw', 'White', 'Smith', 'Jones', 'Taylor', 'Brown', 'Williams', 'Wilson',
+      'Davies', 'Evans', 'Thomas', 'Johnson', 'Roberts', 'Robinson', 'Wright', 'Thompson', 'Hall', 'Green',
+      'Clarke', 'Harris', 'Wood', 'Martin', 'Jackson', 'Cooper', 'King', 'Baker', 'Ward', 'Turner',
+    ],
   },
   Scotland: {
     first: ['Andrew', 'Scott', 'John', 'Callum', 'Kieran', 'Billy', 'Che', 'Lyndon', 'Ryan', 'Aaron'],
@@ -152,28 +202,88 @@ export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
     last: ['Ferguson', 'Coleman', 'Collins', 'Cullen', 'Ogbene', 'Idah', 'Kelleher', 'O\'Shea', 'Knight', 'Parrott'],
   },
   Spain: {
-    first: ['Alejandro', 'Carlos', 'Javier', 'Pablo', 'Sergio', 'Álvaro', 'Diego', 'Adrián', 'Pedri', 'Dani', 'Mikel', 'Unai'],
-    last: ['García', 'Martínez', 'López', 'Sánchez', 'Pérez', 'Rodríguez', 'Gómez', 'Díaz', 'Morata', 'Olmo', 'Oyarzabal', 'Simón'],
+    first: [
+      'Alejandro', 'Carlos', 'Javier', 'Pablo', 'Sergio', 'Álvaro', 'Diego', 'Adrián', 'Mikel', 'Unai',
+      'Hugo', 'Martín', 'Lucas', 'Mateo', 'Leo', 'Daniel', 'Marco', 'Iker', 'Aitor', 'Óscar',
+      'Raúl', 'Iván', 'Rubén', 'David', 'Jorge', 'Marcos', 'Gonzalo', 'Víctor', 'Guillermo', 'Enrique',
+      'Fernando', 'Alberto', 'Mario', 'Rodrigo', 'Pau', 'Marc', 'Oriol', 'Arnau', 'Gorka', 'Iñigo',
+      'Borja', 'Saúl', 'César', 'Ángel', 'Tomás',
+    ],
+    last: [
+      'García', 'Martínez', 'López', 'Sánchez', 'Pérez', 'Rodríguez', 'Gómez', 'Díaz', 'Fernández', 'González',
+      'Ruiz', 'Hernández', 'Jiménez', 'Moreno', 'Álvarez', 'Muñoz', 'Romero', 'Alonso', 'Gutiérrez', 'Navarro',
+      'Torres', 'Domínguez', 'Vázquez', 'Ramos', 'Gil', 'Ramírez', 'Serrano', 'Blanco', 'Molina', 'Morales',
+      'Suárez', 'Ortega', 'Delgado', 'Castro', 'Ortiz', 'Rubio', 'Marín', 'Sanz', 'Núñez', 'Iglesias',
+      'Medina', 'Cortés', 'Castillo', 'Garrido', 'Santos',
+    ],
   },
   Italy: {
-    first: ['Lorenzo', 'Matteo', 'Luca', 'Alessandro', 'Marco', 'Federico', 'Davide', 'Simone', 'Nicolò', 'Gianluigi', 'Giacomo', 'Andrea'],
-    last: ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Barella', 'Bastoni', 'Chiesa', 'Donnarumma'],
+    first: [
+      'Lorenzo', 'Matteo', 'Luca', 'Alessandro', 'Marco', 'Federico', 'Davide', 'Simone', 'Nicolò', 'Gianluigi',
+      'Giacomo', 'Andrea', 'Francesco', 'Leonardo', 'Tommaso', 'Gabriele', 'Riccardo', 'Edoardo', 'Filippo', 'Pietro',
+      'Giovanni', 'Antonio', 'Stefano', 'Daniele', 'Michele', 'Roberto', 'Emanuele', 'Mattia', 'Samuele', 'Christian',
+      'Alessio', 'Alberto', 'Claudio', 'Enrico', 'Salvatore', 'Vincenzo', 'Fabio', 'Paolo', 'Nicola', 'Raffaele',
+    ],
+    last: [
+      'Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco',
+      'Bruno', 'Gallo', 'Conti', 'De Luca', 'Mancini', 'Costa', 'Giordano', 'Rizzo', 'Lombardi', 'Moretti',
+      'Barbieri', 'Fontana', 'Santoro', 'Mariani', 'Rinaldi', 'Caruso', 'Ferrara', 'Galli', 'Martini', 'Leone',
+      'Longo', 'Gentile', 'Martinelli', 'Vitale', 'Lombardo', 'Serra', 'Coppola', 'De Santis', 'D\'Angelo', 'Marchetti',
+    ],
   },
   France: {
-    first: ['Lucas', 'Hugo', 'Antoine', 'Théo', 'Jules', 'Raphaël', 'Mathis', 'Clément', 'Kylian', 'Aurélien', 'Eduardo', 'William'],
-    last: ['Martin', 'Dubois', 'Bernard', 'Thomas', 'Robert', 'Richard', 'Petit', 'Moreau', 'Griezmann', 'Hernandez', 'Tchouaméni', 'Saliba'],
+    first: [
+      'Lucas', 'Hugo', 'Antoine', 'Théo', 'Jules', 'Raphaël', 'Mathis', 'Clément', 'Aurélien', 'Eduardo',
+      'William', 'Louis', 'Gabriel', 'Léo', 'Arthur', 'Noah', 'Adam', 'Paul', 'Nathan', 'Enzo',
+      'Maxime', 'Alexandre', 'Julien', 'Romain', 'Thomas', 'Nicolas', 'Benjamin', 'Baptiste', 'Valentin', 'Quentin',
+      'Adrien', 'Florian', 'Guillaume', 'Sébastien', 'Damien', 'Moussa', 'Ibrahima', 'Yanis', 'Rayan', 'Kévin',
+    ],
+    last: [
+      'Martin', 'Dubois', 'Bernard', 'Thomas', 'Robert', 'Richard', 'Petit', 'Moreau', 'Durand', 'Laurent',
+      'Simon', 'Michel', 'Lefebvre', 'Leroy', 'Roux', 'David', 'Bertrand', 'Morel', 'Fournier', 'Girard',
+      'Bonnet', 'Dupont', 'Lambert', 'Fontaine', 'Rousseau', 'Vincent', 'Muller', 'Lefèvre', 'Faure', 'André',
+      'Mercier', 'Blanc', 'Guérin', 'Boyer', 'Garnier', 'Chevalier', 'François', 'Legrand', 'Gauthier', 'Perrin',
+    ],
   },
   Germany: {
-    first: ['Florian', 'Jamal', 'Kai', 'Joshua', 'Leon', 'Julian', 'Lukas', 'Niklas', 'Timo', 'Jonas', 'Nico', 'Marc'],
-    last: ['Wirtz', 'Musiala', 'Havertz', 'Kimmich', 'Goretzka', 'Brandt', 'Müller', 'Weber', 'Schmidt', 'Wagner', 'Schlotterbeck', 'Tah'],
+    first: [
+      'Florian', 'Jamal', 'Kai', 'Joshua', 'Leon', 'Julian', 'Lukas', 'Niklas', 'Timo', 'Jonas',
+      'Nico', 'Marc', 'Felix', 'Maximilian', 'Paul', 'Ben', 'Noah', 'Elias', 'Finn', 'Moritz',
+      'Tim', 'Jan', 'Tobias', 'Sebastian', 'Fabian', 'Philipp', 'Matthias', 'Stefan', 'Daniel', 'David',
+      'Kevin', 'Dennis', 'Patrick', 'Christian', 'Johannes', 'Simon', 'Bastian', 'Robin', 'Marvin', 'Jakob',
+    ],
+    last: [
+      'Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann',
+      'Schäfer', 'Koch', 'Bauer', 'Richter', 'Klein', 'Wolf', 'Schröder', 'Neumann', 'Schwarz', 'Zimmermann',
+      'Braun', 'Krüger', 'Hofmann', 'Hartmann', 'Lange', 'Schmitt', 'Werner', 'Schmitz', 'Krause', 'Meier',
+      'Lehmann', 'Schmid', 'Schulze', 'Maier', 'Köhler', 'Herrmann', 'König', 'Walter', 'Mayer', 'Huber',
+    ],
   },
   Portugal: {
-    first: ['Diogo', 'Tiago', 'Rúben', 'João', 'Bruno', 'Gonçalo', 'Bernardo', 'Pedro', 'Rafael', 'Vitinha', 'Nuno', 'António'],
-    last: ['Silva', 'Santos', 'Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Rodrigues', 'Martins', 'Fernandes', 'Dias', 'Mendes', 'Leão'],
+    first: [
+      'Diogo', 'Tiago', 'Rúben', 'João', 'Bruno', 'Gonçalo', 'Bernardo', 'Pedro', 'Rafael', 'Nuno',
+      'António', 'Francisco', 'Duarte', 'Afonso', 'Tomás', 'Miguel', 'Rodrigo', 'Martim', 'André', 'Filipe',
+      'Ricardo', 'Henrique', 'Sérgio', 'Vasco', 'Mateus', 'Guilherme', 'Lourenço', 'Daniel', 'Alexandre', 'Hugo',
+    ],
+    last: [
+      'Silva', 'Santos', 'Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Rodrigues', 'Martins', 'Fernandes', 'Gonçalves',
+      'Gomes', 'Lopes', 'Marques', 'Alves', 'Almeida', 'Ribeiro', 'Pinto', 'Carvalho', 'Teixeira', 'Moreira',
+      'Correia', 'Mendes', 'Nunes', 'Soares', 'Vieira', 'Monteiro', 'Cardoso', 'Rocha', 'Raposo', 'Neves',
+    ],
   },
   Netherlands: {
-    first: ['Daan', 'Sem', 'Bram', 'Lars', 'Tijjani', 'Cody', 'Xavi', 'Matthijs', 'Virgil', 'Frenkie', 'Jurriën', 'Jeremie'],
-    last: ['De Jong', 'Van Dijk', 'De Vries', 'Bakker', 'Jansen', 'Visser', 'Smit', 'Meijer', 'Gakpo', 'Simons', 'Reijnders', 'Frimpong'],
+    first: [
+      'Daan', 'Sem', 'Bram', 'Lars', 'Cody', 'Matthijs', 'Jurriën', 'Luuk', 'Noah', 'Finn',
+      'Lucas', 'Levi', 'Milan', 'Mees', 'Jesse', 'Thijs', 'Stijn', 'Sven', 'Ruben', 'Thomas',
+      'Tim', 'Bas', 'Koen', 'Jeroen', 'Wouter', 'Pieter', 'Joost', 'Niels', 'Rick', 'Kevin',
+      'Dylan', 'Guus', 'Teun', 'Timo', 'Gijs', 'Mats', 'Sander', 'Floris', 'Casper', 'Quinten',
+    ],
+    last: [
+      'De Jong', 'Van Dijk', 'De Vries', 'Bakker', 'Jansen', 'Visser', 'Smit', 'Meijer', 'De Boer', 'Mulder',
+      'De Groot', 'Bos', 'Vos', 'Peters', 'Hendriks', 'Van Leeuwen', 'Dekker', 'Brouwer', 'De Wit', 'Dijkstra',
+      'Smits', 'De Graaf', 'Van der Meer', 'Van der Linden', 'Kok', 'Jacobs', 'De Haan', 'Vermeulen', 'Van den Berg', 'Van der Berg',
+      'Schouten', 'Van der Velden', 'Koster', 'Hoekstra', 'Maas', 'Verhoeven', 'Van der Horst', 'Kuijpers', 'Kramer', 'Prins',
+    ],
   },
   Belgium: {
     first: ['Kevin', 'Romelu', 'Jeremy', 'Amadou', 'Youri', 'Leandro', 'Arthur', 'Loïs', 'Koen', 'Charles'],
@@ -246,12 +356,32 @@ export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
 
   // ===== CONMEBOL =====
   Brazil: {
-    first: ['Gabriel', 'Lucas', 'Matheus', 'Rafael', 'Thiago', 'Bruno', 'Gustavo', 'Felipe', 'Vinícius', 'Rodrygo', 'Endrick', 'Danilo'],
-    last: ['Silva', 'Santos', 'Oliveira', 'Costa', 'Pereira', 'Souza', 'Alves', 'Ferreira', 'Guimarães', 'Paquetá', 'Marquinhos', 'Militão'],
+    first: [
+      'Gabriel', 'Lucas', 'Matheus', 'Rafael', 'Thiago', 'Bruno', 'Gustavo', 'Felipe', 'Danilo', 'Pedro',
+      'João', 'Guilherme', 'Vitor', 'Caio', 'Igor', 'Murilo', 'Henrique', 'Leonardo', 'Rodrigo', 'Eduardo',
+      'Daniel', 'Diego', 'Marcelo', 'André', 'Leandro', 'Renan', 'Vinícius', 'Arthur', 'Bernardo', 'Heitor',
+      'Samuel', 'Cauã', 'Enzo', 'Luan', 'Yuri', 'Breno', 'Ruan', 'Kaio', 'Pablo', 'Douglas',
+    ],
+    last: [
+      'Silva', 'Santos', 'Oliveira', 'Costa', 'Pereira', 'Souza', 'Alves', 'Ferreira', 'Rodrigues', 'Lima',
+      'Gomes', 'Ribeiro', 'Martins', 'Carvalho', 'Almeida', 'Lopes', 'Soares', 'Fernandes', 'Vieira', 'Barbosa',
+      'Rocha', 'Dias', 'Nascimento', 'Andrade', 'Moreira', 'Nunes', 'Mendes', 'Freitas', 'Cardoso', 'Ramos',
+      'Teixeira', 'Moura', 'Araújo', 'Cavalcanti', 'Campos', 'Castro', 'Monteiro', 'Machado', 'Nogueira', 'Correia',
+    ],
   },
   Argentina: {
-    first: ['Mateo', 'Santiago', 'Julián', 'Lautaro', 'Enzo', 'Nicolás', 'Agustín', 'Tomás', 'Alexis', 'Rodrigo', 'Emiliano', 'Cristian'],
-    last: ['Fernández', 'González', 'Rodríguez', 'Gómez', 'López', 'Díaz', 'Romero', 'Torres', 'Álvarez', 'Martínez', 'De Paul', 'Otamendi'],
+    first: [
+      'Mateo', 'Santiago', 'Julián', 'Lautaro', 'Enzo', 'Nicolás', 'Agustín', 'Tomás', 'Alexis', 'Rodrigo',
+      'Emiliano', 'Cristian', 'Benjamín', 'Bautista', 'Joaquín', 'Valentín', 'Thiago', 'Lucas', 'Franco', 'Facundo',
+      'Gonzalo', 'Federico', 'Leandro', 'Maximiliano', 'Ignacio', 'Matías', 'Ezequiel', 'Luciano', 'Ramiro', 'Nahuel',
+      'Patricio', 'Gastón', 'Sebastián', 'Martín', 'Juan', 'Marcos', 'Bruno', 'Damián', 'Hernán', 'Germán',
+    ],
+    last: [
+      'Fernández', 'González', 'Rodríguez', 'Gómez', 'López', 'Díaz', 'Romero', 'Torres', 'Álvarez', 'Martínez',
+      'Pérez', 'García', 'Sánchez', 'Sosa', 'Ruiz', 'Benítez', 'Flores', 'Acosta', 'Medina', 'Herrera',
+      'Suárez', 'Aguirre', 'Giménez', 'Gutiérrez', 'Pereyra', 'Rojas', 'Molina', 'Castro', 'Ortiz', 'Silva',
+      'Núñez', 'Luna', 'Juárez', 'Cabrera', 'Ríos', 'Ferreyra', 'Domínguez', 'Morales', 'Vega', 'Moreno',
+    ],
   },
   Uruguay: {
     first: ['Federico', 'Rodrigo', 'Darwin', 'Mateo', 'Santiago', 'Nicolás', 'Lucas', 'Sebastián', 'Manuel', 'Ronald'],
@@ -318,8 +448,16 @@ export const COUNTRY_SPECIFIC_NAMES: Record<string, NamePool> = {
 
   // ===== CAF =====
   Morocco: {
-    first: ['Achraf', 'Youssef', 'Hakim', 'Sofyan', 'Brahim', 'Nayef', 'Noussair', 'Yassine', 'Azzedine', 'Bilal'],
-    last: ['Hakimi', 'En-Nesyri', 'Ziyech', 'Amrabat', 'Díaz', 'Aguerd', 'Mazraoui', 'Bounou', 'Ounahi', 'El Khannouss'],
+    first: [
+      'Achraf', 'Youssef', 'Hakim', 'Sofyan', 'Nayef', 'Noussair', 'Yassine', 'Azzedine', 'Bilal', 'Amine',
+      'Mehdi', 'Karim', 'Tariq', 'Hamza', 'Walid', 'Zakaria', 'Anass', 'Ismaël', 'Ilias', 'Oussama',
+      'Ayoub', 'Soufiane', 'Nabil', 'Rachid', 'Khalid', 'Omar', 'Adil', 'Mounir', 'Marouane', 'Chadi',
+    ],
+    last: [
+      'Hakimi', 'En-Nesyri', 'Ziyech', 'Amrabat', 'Aguerd', 'Mazraoui', 'Bounou', 'Ounahi', 'El Khannouss', 'Benali',
+      'El Kaabi', 'Rahimi', 'Boufal', 'Harit', 'Saïss', 'Dari', 'Attiyat Allah', 'El Haddadi', 'Tissoudali', 'Aboukhlal',
+      'Chibi', 'Amallah', 'El Azzouzi', 'Richardson', 'Kechta', 'Bouchouari', 'El Ouahdi', 'Ezzalzouli', 'Ben Seghir', 'Akhlouf',
+    ],
   },
   Egypt: {
     first: ['Mohamed', 'Omar', 'Mahmoud', 'Mostafa', 'Ahmed', 'Marwan', 'Hamdy', 'Emam', 'Zizo', 'Tarek'],

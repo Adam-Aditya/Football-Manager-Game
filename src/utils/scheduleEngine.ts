@@ -29,7 +29,7 @@ export function getLeagueTransferWindowStatus(
   const endYear = seasonStartYear + 1
   const d = currentDate.slice(0, 10)
 
-  if (league?.startsWith('en_') || league?.startsWith('it_')) {
+  if (league?.startsWith('en_') || league?.startsWith('it_') || league?.startsWith('fr_')) {
     const openStart = `${seasonStartYear}-07-01`
     const openEnd = `${seasonStartYear}-09-01`
     const midStart = `${endYear}-01-01`
@@ -116,6 +116,241 @@ export const INTERNATIONAL_BREAK_WEEKS: Record<number, { label: string; shortLab
 
 export function isInternationalBreakWeek(week: number): boolean {
   return Boolean(INTERNATIONAL_BREAK_WEEKS[week])
+}
+
+const MS_PER_DAY = 86_400_000
+
+function isoToEpochDay(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return Math.floor(Date.UTC(y || 2026, (m || 1) - 1, d || 1) / MS_PER_DAY)
+}
+
+function epochDayToIso(day: number): string {
+  return new Date(day * MS_PER_DAY).toISOString().slice(0, 10)
+}
+
+export function resolveValidMatchDate(
+  preferredDate: string,
+  homeClubId: string,
+  awayClubId: string,
+  clubDaysMap: Map<string, number[]>,
+  seasonStartYear: number,
+  avoidInternationalBreaks = true
+): string {
+  const seasonStartDay = isoToEpochDay(`${seasonStartYear}-08-01`)
+  const eosDay = isoToEpochDay(`${seasonStartYear + 1}-06-30`)
+  const origDay = isoToEpochDay(preferredDate)
+
+  const hasConflict = (cid: string, day: number): boolean => {
+    const arr = clubDaysMap.get(cid)
+    if (!arr) return false
+    for (let i = 0; i < arr.length; i++) {
+      if (Math.abs(arr[i]! - day) < 3) return true
+    }
+    return false
+  }
+
+  const isBreakDay = (d: number): boolean => {
+    const wk = Math.max(1, Math.floor((d - seasonStartDay) / 7) + 1)
+    return Boolean(INTERNATIONAL_BREAK_WEEKS[wk])
+  }
+
+  const isValidDay = (d: number): boolean => {
+    if (d < seasonStartDay || d >= eosDay) return false
+    if (avoidInternationalBreaks && isBreakDay(d)) return false
+    return !hasConflict(homeClubId, d) && !hasConflict(awayClubId, d)
+  }
+
+  if (isValidDay(origDay)) return preferredDate
+
+  for (let delta = 3; delta <= 90; delta++) {
+    if (isValidDay(origDay + delta)) return epochDayToIso(origDay + delta)
+  }
+  for (let delta = 3; delta <= 60; delta++) {
+    if (isValidDay(origDay - delta)) return epochDayToIso(origDay - delta)
+  }
+  // Last resort: search any valid day across the whole season
+  for (let d = seasonStartDay; d < eosDay; d++) {
+    if (isValidDay(d)) return epochDayToIso(d)
+  }
+  return preferredDate
+}
+
+const CUP_OR_PLAYOFF_EXACT = new Set([
+  'ileague_cup',
+  'championship_playoff',
+  'nusantara_playoff',
+  'en_fa_cup',
+  'en_carabao_cup',
+  'en_community_shield',
+  'en_playoff',
+  'jp_jleague_cup',
+  'jp_emperors_cup',
+  'jp_playoff',
+  'es_copa_del_rey',
+  'es_supercopa',
+  'es_playoff',
+  'br_copa_do_brasil',
+  'br_supercopa',
+  'it_coppa_italia',
+  'it_supercoppa',
+  'it_playoff',
+  'de_dfb_pokal',
+  'de_dfl_supercup',
+  'de_playoff',
+  'fr_coupe_de_france',
+  'fr_trophee_des_champions',
+  'fr_playoff',
+  'nl_knvb_beker',
+  'nl_johan_cruyff_shield',
+  'nl_playoff',
+  'kr_korea_cup',
+  'kr_super_cup',
+  'kr_playoff',
+  'sa_kings_cup',
+  'sa_super_cup',
+  'sa_playoff',
+  'ma_coupe_du_trone',
+  'ma_coupe_excellence',
+  'ma_playoff',
+  'ar_copa_argentina',
+  'ar_trofeo_campeones',
+  'ar_supercopa_argentina',
+  'ar_supercopa_internacional',
+  'ar_playoff',
+  'friendly',
+])
+
+function isFixedPriorityCupOrPlayoff(competition: string): boolean {
+  return (
+    CUP_OR_PLAYOFF_EXACT.has(competition) ||
+    competition.includes('cup') ||
+    competition.includes('pokal') ||
+    competition.includes('copa') ||
+    competition.includes('coupe') ||
+    competition.includes('beker') ||
+    competition.includes('shield') ||
+    competition.includes('trofeo') ||
+    competition.includes('playoff')
+  )
+}
+
+/**
+ * Ensures no club has 2 matches on the same date, enforces a minimum 3-day gap
+ * between consecutive matches for every club (Cup-First priority: Cups/Playoffs
+ * are locked before League fixtures), and avoids International Break dates
+ * for professional senior league fixtures. Only modifies unplayed fixtures.
+ */
+export function enforceMin3DayMatchSpacing(
+  fixtures: MatchFixture[],
+  seasonStartYear: number,
+  onlyCompetitions?: Set<string>
+): number {
+  const seasonStartDay = isoToEpochDay(`${seasonStartYear}-08-01`)
+  const eosDay = isoToEpochDay(`${seasonStartYear + 1}-06-30`)
+
+  const getExactDay = (f: MatchFixture): number => {
+    if (f.matchDate) return isoToEpochDay(f.matchDate)
+    return seasonStartDay + Math.max(0, f.week - 1) * 7 + (f.isMidweek ? -3 : 0)
+  }
+
+  const clubDays = new Map<string, number[]>()
+  const addClubDay = (cid: string, day: number) => {
+    let arr = clubDays.get(cid)
+    if (!arr) {
+      arr = []
+      clubDays.set(cid, arr)
+    }
+    arr.push(day)
+  }
+  const hasConflict = (cid: string, day: number): boolean => {
+    const arr = clubDays.get(cid)
+    if (!arr) return false
+    for (let i = 0; i < arr.length; i++) {
+      if (Math.abs(arr[i]! - day) < 3) return true
+    }
+    return false
+  }
+  const isBreakDay = (d: number): boolean => {
+    const wk = Math.max(1, Math.floor((d - seasonStartDay) / 7) + 1)
+    return Boolean(INTERNATIONAL_BREAK_WEEKS[wk])
+  }
+
+  // 1. Register all played fixtures (and out-of-scope unplayed fixtures) first
+  const cupAndPlayoffToProcess: MatchFixture[] = []
+  const leagueToProcess: MatchFixture[] = []
+  for (const f of fixtures) {
+    if (f.played || (onlyCompetitions && !onlyCompetitions.has(f.competition))) {
+      const d = getExactDay(f)
+      addClubDay(f.homeClubId, d)
+      addClubDay(f.awayClubId, d)
+    } else if (isFixedPriorityCupOrPlayoff(f.competition)) {
+      cupAndPlayoffToProcess.push(f)
+    } else {
+      leagueToProcess.push(f)
+    }
+  }
+
+  // 2. Sort Cups/Playoffs first, then League fixtures chronologically
+  const byChrono = (a: MatchFixture, b: MatchFixture) =>
+    getExactDay(a) - getExactDay(b) || a.week - b.week || a.matchday - b.matchday
+  cupAndPlayoffToProcess.sort(byChrono)
+  leagueToProcess.sort(byChrono)
+
+  const orderedToProcess = [...cupAndPlayoffToProcess, ...leagueToProcess]
+
+  let shiftedCount = 0
+  const semiProComps = new Set([
+    'kr_k3_league',
+    'kr_k4_league',
+    'liga_nusantara',
+    'en_national_league',
+    'en_national_league_north',
+    'en_national_league_south',
+    'jp_jfl',
+    'fr_national_1',
+    'nl_tweede_divisie',
+  ])
+
+  for (const f of orderedToProcess) {
+    const origDay = getExactDay(f)
+    const avoidBreaks =
+      !semiProComps.has(f.competition) &&
+      !f.competition.includes('cup') &&
+      !f.competition.includes('shield') &&
+      !f.competition.includes('supercup') &&
+      !f.competition.includes('pokal')
+    const isValidDay = (d: number): boolean => {
+      if (d < seasonStartDay || d >= eosDay) return false
+      if (avoidBreaks && isBreakDay(d)) return false
+      return !hasConflict(f.homeClubId, d) && !hasConflict(f.awayClubId, d)
+    }
+
+    let chosenDay = origDay
+    if (!isValidDay(origDay)) {
+      const resolvedIso = resolveValidMatchDate(
+        epochDayToIso(origDay),
+        f.homeClubId,
+        f.awayClubId,
+        clubDays,
+        seasonStartYear,
+        avoidBreaks
+      )
+      const resolvedDay = isoToEpochDay(resolvedIso)
+      if (resolvedDay !== origDay && isValidDay(resolvedDay)) {
+        chosenDay = resolvedDay
+        f.matchDate = resolvedIso
+        f.week = Math.max(1, Math.floor((chosenDay - seasonStartDay) / 7) + 1)
+        f.isMidweek = (chosenDay - seasonStartDay) % 7 !== 0
+        shiftedCount += 1
+      }
+    }
+
+    addClubDay(f.homeClubId, chosenDay)
+    addClubDay(f.awayClubId, chosenDay)
+  }
+
+  return shiftedCount
 }
 
 export function mapMatchdayToCalendarWeek(startWeek: number, matchdayOffset: number): number {
@@ -880,6 +1115,55 @@ export function generateGermanLeagueFixtures(clubs: Club[], _seasonStartYear = 2
     ...generateRoundRobinFixtures(bl2Ids, 'de_2_bundesliga', '2. Bundesliga', 2, true),
     ...generateRoundRobinFixtures(liga3Ids, 'de_3_liga', '3. Liga', 2, true),
   ]
+}
+
+export function generateFrenchLeagueFixtures(clubs: Club[], _seasonStartYear = 2026): MatchFixture[] {
+  const l1Ids = clubs.filter((c) => c.league === 'fr_ligue_1').map((c) => c.id)
+  const l2Ids = clubs.filter((c) => c.league === 'fr_ligue_2').map((c) => c.id)
+  const l3Ids = clubs.filter((c) => c.league === 'fr_ligue_3').map((c) => c.id)
+  const n1AIds = clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup A').map((c) => c.id)
+  const n1BIds = clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup B').map((c) => c.id)
+  const n1CIds = clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup C').map((c) => c.id)
+
+  return [
+    ...generateRoundRobinFixtures(l1Ids, 'fr_ligue_1', 'Ligue 1', 2, true),
+    ...generateRoundRobinFixtures(l2Ids, 'fr_ligue_2', 'Ligue 2', 2, true),
+    ...generateRoundRobinFixtures(l3Ids, 'fr_ligue_3', 'Ligue 3', 2, true),
+    ...generateRoundRobinFixtures(n1AIds, 'fr_national_1_a', 'National 1 - Grup A', 3, true),
+    ...generateRoundRobinFixtures(n1BIds, 'fr_national_1_b', 'National 1 - Grup B', 3, true),
+    ...generateRoundRobinFixtures(n1CIds, 'fr_national_1_c', 'National 1 - Grup C', 3, true),
+  ]
+}
+
+export function generateDutchLeagueFixtures(clubs: Club[], _seasonStartYear = 2026): MatchFixture[] {
+  const ereIds = clubs.filter((c) => c.league === 'nl_eredivisie').map((c) => c.id)
+  const eersteIds = clubs.filter((c) => c.league === 'nl_eerste_divisie').map((c) => c.id)
+  const tweedeIds = clubs.filter((c) => c.league === 'nl_tweede_divisie').map((c) => c.id)
+
+  return [
+    ...generateRoundRobinFixtures(ereIds, 'nl_eredivisie', 'Eredivisie', 2, true),
+    ...generateRoundRobinFixtures(eersteIds, 'nl_eerste_divisie', 'Eerste Divisie', 2, true),
+    ...generateRoundRobinFixtures(tweedeIds, 'nl_tweede_divisie', 'Tweede Divisie', 2, true),
+  ]
+}
+
+export function generateKoreanLeagueFixtures(clubs: Club[], seasonStartYear = 2026): MatchFixture[] {
+  const k1Ids = clubs.filter((c) => c.league === 'kr_k_league_1').map((c) => c.id)
+  const k2Ids = clubs.filter((c) => c.league === 'kr_k_league_2').map((c) => c.id)
+  const k3Ids = clubs.filter((c) => c.league === 'kr_k3_league').map((c) => c.id)
+  const k4Ids = clubs.filter((c) => c.league === 'kr_k4_league').map((c) => c.id)
+
+  // K League 1: 33 regular rounds (triple round-robin, balanced home/away) before split Final A & B (5 rounds = 38 total)
+  const k1Triple = generateRoundRobinFixtures(k1Ids, 'kr_k_league_1', 'K League 1', 1, true, 1, true, true)
+
+  const fixtures = [
+    ...k1Triple,
+    ...generateRoundRobinFixtures(k2Ids, 'kr_k_league_2', 'K League 2', 2, true),
+    ...generateRoundRobinFixtures(k3Ids, 'kr_k3_league', 'K3 League', 2, true),
+    ...generateRoundRobinFixtures(k4Ids, 'kr_k4_league', 'K4 League', 2, true),
+  ]
+  enforceMin3DayMatchSpacing(fixtures, seasonStartYear)
+  return fixtures
 }
 
 export function generateSaudiLeagueFixtures(clubs: Club[], _seasonStartYear = 2026): MatchFixture[] {

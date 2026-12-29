@@ -14,6 +14,9 @@ import type {
   InternationalMatch,
   InternationalSystemState,
   InternationalTournamentState,
+  IntlTournamentAwardPlayerEntry,
+  IntlTournamentSeasonAward,
+  IntlTournamentTopXIEntry,
   NationalTeam,
   Player,
   PositionCode,
@@ -294,7 +297,7 @@ export function initializeInternationalSeason(
     }
   }
 
-  return {
+  const intlState: InternationalSystemState = {
     cycleYear,
     tournaments,
     friendlyMatches,
@@ -304,6 +307,8 @@ export function initializeInternationalSeason(
     uefaNationsLeagueTiers,
     concacafNationsLeagueTiers,
   }
+  enforceIntlMin3DayMatchSpacing(intlState, seasonYear)
+  return intlState
 }
 
 const DIASPORA_SECONDARY_MAP: Record<string, string[]> = {
@@ -1359,7 +1364,144 @@ export function simulateInternationalWeek(
     nt.fifaRanking = idx + 1
   })
 
+  if (simulatedCount > 0) {
+    enforceIntlMin3DayMatchSpacing(intlState, seasonYear)
+  }
+
   return { simulatedCount, completedTournaments, capTiedEvents }
+}
+
+const INTL_MS_PER_DAY = 86_400_000
+
+function intlIsoToDay(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return Math.floor(Date.UTC(y || 2026, (m || 1) - 1, d || 1) / INTL_MS_PER_DAY)
+}
+
+function intlDayToIso(day: number): string {
+  return new Date(day * INTL_MS_PER_DAY).toISOString().slice(0, 10)
+}
+
+/**
+ * Ensures every national team squad (keyed by "${teamId}:${ageGroup}") has at most
+ * 1 match per date with a minimum 3-day gap between consecutive matches, converts any
+ * legacy "YYYY-Wxx" dates to real YYYY-MM-DD dates, and allows different squads
+ * (e.g., Senior vs U17/U20) to play on the same date.
+ */
+export function enforceIntlMin3DayMatchSpacing(
+  intlState: InternationalSystemState | undefined,
+  seasonStartYear: number
+): number {
+  if (!intlState) return 0
+  const seasonStartDay = intlIsoToDay(`${seasonStartYear}-08-01`)
+  const eosDay = intlIsoToDay(`${seasonStartYear + 1}-06-30`)
+  let updatedCount = 0
+
+  const normalizeDate = (m: InternationalMatch, fallbackBaseStartDay: number): number => {
+    if (!m.date || /^\d{4}-W\d{2}$/.test(m.date)) {
+      const day = fallbackBaseStartDay + Math.max(0, m.week - 1) * 7
+      m.date = intlDayToIso(day)
+      updatedCount += 1
+      return day
+    }
+    return intlIsoToDay(m.date)
+  }
+
+  const squadDays = new Map<string, number[]>()
+  const addSquadDay = (tid: string, ageGroup: string, day: number) => {
+    const key = `${tid}:${ageGroup}`
+    let arr = squadDays.get(key)
+    if (!arr) {
+      arr = []
+      squadDays.set(key, arr)
+    }
+    arr.push(day)
+  }
+  const hasConflict = (tid: string, ageGroup: string, day: number): boolean => {
+    const arr = squadDays.get(`${tid}:${ageGroup}`)
+    if (!arr) return false
+    for (let i = 0; i < arr.length; i++) {
+      if (Math.abs(arr[i]! - day) < 3) return true
+    }
+    return false
+  }
+
+  const toProcess: Array<{ m: InternationalMatch; baseDay: number; origDay: number; maxDay: number; minDay: number }> = []
+
+  const collectMatch = (m: InternationalMatch, baseDay: number, minDay: number, maxDay: number) => {
+    const origDay = normalizeDate(m, baseDay)
+    if (m.played) {
+      addSquadDay(m.homeTeamId, m.ageGroup, origDay)
+      addSquadDay(m.awayTeamId, m.ageGroup, origDay)
+    } else {
+      toProcess.push({ m, baseDay, origDay, minDay, maxDay })
+    }
+  }
+
+  for (const t of intlState.tournaments) {
+    const tMin = seasonStartDay + Math.max(0, t.startWeek - 1) * 7 - 3
+    const tMax = Math.min(eosDay - 1, seasonStartDay + Math.max(0, t.endWeek - 1) * 7 + 4)
+    for (const m of t.matches) {
+      collectMatch(m, seasonStartDay, Math.max(seasonStartDay, tMin), tMax)
+    }
+  }
+  for (const m of intlState.friendlyMatches) {
+    collectMatch(m, seasonStartDay, seasonStartDay, eosDay - 1)
+  }
+  if (intlState.wcQualification) {
+    const wcBaseYear = intlState.wcQualification.cycleStartYear
+    for (const conf of Object.values(intlState.wcQualification.confederations)) {
+      for (const r of conf.rounds) {
+        for (const m of r.matches) {
+          const mYear = /^\d{4}/.test(m.date) ? Number(m.date.slice(0, 4)) : wcBaseYear + (intlState.cycleYear - 1)
+          const base = intlIsoToDay(`${mYear}-08-01`)
+          collectMatch(m, base, base, intlIsoToDay(`${mYear + 1}-06-30`) - 1)
+        }
+      }
+    }
+  }
+
+  toProcess.sort((a, b) => a.origDay - b.origDay || a.m.week - b.m.week)
+
+  for (const item of toProcess) {
+    const { m, baseDay, origDay, minDay, maxDay } = item
+    const isValid = (d: number) =>
+      d >= minDay &&
+      d <= maxDay &&
+      !hasConflict(m.homeTeamId, m.ageGroup, d) &&
+      !hasConflict(m.awayTeamId, m.ageGroup, d)
+
+    let chosen = origDay
+    if (!isValid(origDay)) {
+      let found = -1
+      const deltas = [-3, 3, -4, 4, 5, -5, 6, -6, 7, -7, 8, 9, 10, 11, 12, 13, 14, 17, 21, -8, -10, -14, -21]
+      for (const delta of deltas) {
+        if (isValid(origDay + delta)) {
+          found = origDay + delta
+          break
+        }
+      }
+      if (found === -1) {
+        for (let d = minDay; d <= maxDay; d++) {
+          if (isValid(d)) {
+            found = d
+            break
+          }
+        }
+      }
+      if (found !== -1) {
+        chosen = found
+        m.date = intlDayToIso(chosen)
+        m.week = Math.max(1, Math.floor((chosen - baseDay) / 7) + 1)
+        updatedCount += 1
+      }
+    }
+
+    addSquadDay(m.homeTeamId, m.ageGroup, chosen)
+    addSquadDay(m.awayTeamId, m.ageGroup, chosen)
+  }
+
+  return updatedCount
 }
 
 export function isPlayerUnavailableForClubMatch(
@@ -1371,6 +1513,464 @@ export function isPlayerUnavailableForClubMatch(
     return matchDate <= player.internationalDutyUntil
   }
   return true
+}
+
+function normalizeIntlTrophyText(val: string): string {
+  return val.trim().toLowerCase().replace(/^juara\s+/i, '').replace(/\s+/g, ' ')
+}
+
+export function buildIntlTrophyDedupKey(
+  title: string,
+  countryCode: string,
+  season: string
+): string {
+  return `${normalizeIntlTrophyText(title)}:${countryCode.trim().toLowerCase()}:${season.trim().toLowerCase()}`
+}
+
+export function awardIntlTournamentChampionTrophies(
+  t: InternationalTournamentState,
+  nationalTeams: NationalTeam[],
+  players: Player[],
+  seasonLabel: string,
+  tournamentAwards?: IntlTournamentSeasonAward[]
+): number {
+  if (t.knockoutRound !== 'completed' || !t.championTeamId) return 0
+  const champTeam = nationalTeams.find((n) => n.id === t.championTeamId)
+  if (!champTeam) return 0
+
+  const title = t.name.startsWith('Juara ') ? t.name : `Juara ${t.name}`
+  const countryCode = champTeam.isoCode || champTeam.nationality || champTeam.id
+  const normTid = t.id.trim().toLowerCase()
+  const targetKey = buildIntlTrophyDedupKey(title, countryCode, seasonLabel)
+  const altNameKey = buildIntlTrophyDedupKey(title, champTeam.name, seasonLabel)
+  const altNatKey = buildIntlTrophyDedupKey(title, champTeam.nationality, seasonLabel)
+
+  const playersById = new Map(players.map((p) => [p.id, p]))
+  const savedIds =
+    t.ageGroup === 'U17'
+      ? champTeam.u17CalledPlayerIds
+      : t.ageGroup === 'U20'
+        ? champTeam.u20CalledPlayerIds
+        : champTeam.calledPlayerIds
+
+  const savedPlayers = (savedIds ?? [])
+    .map((id) => playersById.get(id))
+    .filter((p): p is Player => Boolean(p))
+
+  const goalsByPlayer = new Map<string, number>()
+  for (const m of t.matches) {
+    if (!m.played) continue
+    for (const gs of m.goalscorers ?? []) {
+      goalsByPlayer.set(gs.playerId, (goalsByPlayer.get(gs.playerId) ?? 0) + 1)
+    }
+  }
+
+  const activePlayed = players.filter(
+    (p) =>
+      ((p.nationalTeamStatsByLevel?.[t.ageGroup]?.caps ?? 0) > 0 ||
+        (goalsByPlayer.get(p.id) ?? 0) > 0) &&
+      isPlayerEligibleForNation(p, champTeam)
+  )
+
+  const awardPlayers: Player[] = []
+  if (tournamentAwards && tournamentAwards.length > 0) {
+    const rec = tournamentAwards.find(
+      (a) => a.tournamentId === t.id && a.season === seasonLabel
+    )
+    if (rec) {
+      const awardEntries = [
+        rec.topScorer,
+        rec.topAssist,
+        rec.bestPlayer,
+        rec.bestGoalkeeper,
+        rec.bestU23,
+      ]
+      for (const e of awardEntries) {
+        if (e && e.teamId === champTeam.id) {
+          const p = playersById.get(e.playerId)
+          if (p) awardPlayers.push(p)
+        }
+      }
+      for (const xi of rec.topXI ?? []) {
+        if (xi.teamId === champTeam.id) {
+          const p = playersById.get(xi.playerId)
+          if (p) awardPlayers.push(p)
+        }
+      }
+    }
+  }
+
+  const championSquad = [...savedPlayers, ...activePlayed, ...awardPlayers]
+  const seen = new Set<string>()
+  let added = 0
+
+  for (const p of championSquad) {
+    if (seen.has(p.id)) continue
+    seen.add(p.id)
+    if (!Array.isArray(p.achievements)) p.achievements = []
+
+    const idKey = `${normTid}:${seasonLabel}:champion:${p.id}`
+    const alreadyHas = p.achievements.some((a) => {
+      if (a.id === idKey) return true
+      if (a.category !== 'Tim Nasional' && !a.isInternational) return false
+      const k1 = buildIntlTrophyDedupKey(a.title, a.countryCode || a.clubName || '', a.season)
+      const k2 = a.clubName ? buildIntlTrophyDedupKey(a.title, a.clubName, a.season) : k1
+      return k1 === targetKey || k1 === altNameKey || k1 === altNatKey || k2 === targetKey || k2 === altNameKey || k2 === altNatKey
+    })
+    if (alreadyHas) continue
+
+    p.achievements.unshift({
+      id: idKey,
+      title,
+      clubId: champTeam.id,
+      clubName: champTeam.name,
+      season: seasonLabel,
+      category: 'Tim Nasional',
+      kind: 'trophy',
+      isInternational: true,
+      countryCode,
+    })
+    added += 1
+  }
+
+  return added
+}
+
+export function dedupeIntlTeamTrophies(players: Player[]): number {
+  let removed = 0
+  for (const p of players) {
+    if (!Array.isArray(p.achievements) || p.achievements.length <= 1) continue
+    const seenKeys = new Set<string>()
+    const next: Player['achievements'] = []
+    for (const a of p.achievements) {
+      if (a.category === 'Tim Nasional' && a.kind === 'trophy') {
+        const key = buildIntlTrophyDedupKey(
+          a.title,
+          a.countryCode || a.clubName || '',
+          a.season
+        )
+        if (seenKeys.has(key)) {
+          removed += 1
+          continue
+        }
+        seenKeys.add(key)
+      }
+      next.push(a)
+    }
+    if (next.length !== p.achievements.length) {
+      p.achievements = next
+    }
+  }
+  return removed
+}
+
+export function computeAndStoreIntlTournamentAwards(
+  t: InternationalTournamentState,
+  intlState: InternationalSystemState,
+  nationalTeams: NationalTeam[],
+  players: Player[],
+  clubMap: Map<string, { id: string; name: string }>,
+  seasonLabel: string,
+  forceRecompute = false
+): IntlTournamentSeasonAward | null {
+  if (t.knockoutRound !== 'completed' || !t.championTeamId) return null
+  if (!Array.isArray(intlState.tournamentAwards)) {
+    intlState.tournamentAwards = []
+  }
+  const existingIdx = intlState.tournamentAwards.findIndex(
+    (a) => a.tournamentId === t.id && a.season === seasonLabel
+  )
+  if (existingIdx !== -1 && !forceRecompute) return intlState.tournamentAwards[existingIdx]!
+  if (existingIdx !== -1 && forceRecompute) {
+    intlState.tournamentAwards.splice(existingIdx, 1)
+  }
+
+  const teamMap = new Map(nationalTeams.map((n) => [n.id, n]))
+  const champTeam = teamMap.get(t.championTeamId)
+
+  const goalsByPlayer = new Map<string, number>()
+  const teamStats = new Map<string, { played: number; wins: number; cleanSheets: number; gf: number }>()
+  for (const tid of t.participantIds) {
+    teamStats.set(tid, { played: 0, wins: 0, cleanSheets: 0, gf: 0 })
+  }
+  for (const m of t.matches) {
+    if (!m.played) continue
+    const hs = teamStats.get(m.homeTeamId) ?? { played: 0, wins: 0, cleanSheets: 0, gf: 0 }
+    const as = teamStats.get(m.awayTeamId) ?? { played: 0, wins: 0, cleanSheets: 0, gf: 0 }
+    hs.played += 1
+    as.played += 1
+    hs.gf += m.homeGoals
+    as.gf += m.awayGoals
+    if (m.homeGoals > m.awayGoals) hs.wins += 1
+    else if (m.awayGoals > m.homeGoals) as.wins += 1
+    if (m.awayGoals === 0) hs.cleanSheets += 1
+    if (m.homeGoals === 0) as.cleanSheets += 1
+    teamStats.set(m.homeTeamId, hs)
+    teamStats.set(m.awayTeamId, as)
+
+    for (const gs of m.goalscorers ?? []) {
+      goalsByPlayer.set(gs.playerId, (goalsByPlayer.get(gs.playerId) ?? 0) + 1)
+    }
+  }
+
+  const playersById = new Map(players.map((p) => [p.id, p]))
+  const playersByNat = new Map<string, Player[]>()
+  for (const p of players) {
+    for (const nat of [p.nationality, p.secondaryNationality, p.secondNationality, p.capTiedCountry]) {
+      if (!nat) continue
+      let arr = playersByNat.get(nat)
+      if (!arr) {
+        arr = []
+        playersByNat.set(nat, arr)
+      }
+      arr.push(p)
+    }
+  }
+
+  const candidates: Array<{
+    p: Player
+    nt: NationalTeam
+    apps: number
+    goals: number
+    assists: number
+    cleanSheets: number
+    avgRating: number
+    bestScore: number
+  }> = []
+  const seenPids = new Set<string>()
+
+  for (const tid of t.participantIds) {
+    const nt = teamMap.get(tid)
+    if (!nt) continue
+    const ts = teamStats.get(tid) ?? { played: 1, wins: 0, cleanSheets: 0, gf: 0 }
+
+    const savedIds =
+      t.ageGroup === 'U17'
+        ? nt.u17CalledPlayerIds
+        : t.ageGroup === 'U20'
+          ? nt.u20CalledPlayerIds
+          : nt.calledPlayerIds
+    const pool = Array.from(
+      new Set([...(playersByNat.get(nt.nationality) ?? []), ...(playersByNat.get(nt.name) ?? [])])
+    )
+    const savedPlayers = (savedIds ?? [])
+      .map((id) => playersById.get(id))
+      .filter((p): p is Player => Boolean(p))
+    const activePlayed = pool.filter(
+      (p) =>
+        ((p.nationalTeamStatsByLevel?.[t.ageGroup]?.caps ?? 0) > 0 || (goalsByPlayer.get(p.id) ?? 0) > 0) &&
+        isPlayerEligibleForNation(p, nt)
+    )
+    const squad = Array.from(new Set([...activePlayed, ...savedPlayers]))
+
+    for (let i = 0; i < squad.length; i++) {
+      const p = squad[i]!
+      if (seenPids.has(p.id)) continue
+      const lvlStats = p.nationalTeamStatsByLevel?.[t.ageGroup]
+      const playerCaps = lvlStats?.caps ?? 0
+      const goals = goalsByPlayer.get(p.id) ?? 0
+      // Strict eligibility: player MUST have actually appeared (>= 1 cap or >= 1 goal) in this tournament/level
+      if (playerCaps <= 0 && goals <= 0) continue
+
+      seenPids.add(p.id)
+      const apps = Math.max(1, Math.min(ts.played || 1, playerCaps || 1))
+      const rawAssists = lvlStats?.assists ?? 0
+      const assists =
+        rawAssists > 0
+          ? rawAssists
+          : p.position !== 'GK' && ['CM', 'AM', 'LW', 'RW', 'WM'].includes(p.position) && ts.gf > 0
+            ? Math.min(ts.gf, Math.max(0, Math.round(ts.gf * 0.15 - (i % 3))))
+            : 0
+      const cleanSheets = p.position === 'GK' ? ts.cleanSheets : 0
+      const avgRating =
+        lvlStats && lvlStats.caps > 0 && lvlStats.ratingSum > 0
+          ? Math.min(9.2, Math.max(6.0, Number((lvlStats.ratingSum / lvlStats.caps).toFixed(2))))
+          : Math.min(
+              8.8,
+              Math.max(
+                6.2,
+                Number((6.45 + (p.overall - 58) * 0.02 + ts.wins * 0.12 + goals * 0.14).toFixed(2))
+              )
+            )
+      const bestScore =
+        avgRating * 10 + goals * 0.55 + assists * 0.35 + (tid === t.championTeamId ? 2.5 : 0)
+      candidates.push({
+        p,
+        nt,
+        apps,
+        goals,
+        assists,
+        cleanSheets,
+        avgRating,
+        bestScore,
+      })
+    }
+  }
+
+  const toEntry = (
+    item: (typeof candidates)[number] | undefined,
+    value: number
+  ): IntlTournamentAwardPlayerEntry | null =>
+    item
+      ? {
+          playerId: item.p.id,
+          playerName: item.p.name,
+          teamId: item.nt.id,
+          teamName: item.nt.name,
+          teamIsoCode: item.nt.isoCode || item.nt.nationality,
+          clubId: item.p.clubId,
+          clubName: item.p.clubId ? (clubMap.get(item.p.clubId)?.name ?? 'Free Agent') : 'Free Agent',
+          position: item.p.position,
+          age: item.p.age,
+          value,
+          avgRating: item.avgRating,
+          apps: item.apps,
+          goals: item.goals,
+          assists: item.assists,
+          cleanSheets: item.cleanSheets,
+        }
+      : null
+
+  const regularPool = candidates.filter((x) => x.apps >= 2)
+  const awardPool = regularPool.length >= 11 ? regularPool : candidates
+
+  const topScorerItem = [...candidates]
+    .filter((x) => x.goals >= 1)
+    .sort((a, b) => b.goals - a.goals || b.avgRating - a.avgRating)[0]
+  const topAssistItem = [...candidates]
+    .filter((x) => x.assists >= 1)
+    .sort((a, b) => b.assists - a.assists || b.avgRating - a.avgRating)[0]
+  const bestPlayerItem = [...awardPool].sort((a, b) => b.bestScore - a.bestScore)[0]
+  const bestGkItem = [...awardPool]
+    .filter((x) => x.p.position === 'GK')
+    .sort((a, b) => b.cleanSheets * 1.6 + b.avgRating * 3 - (a.cleanSheets * 1.6 + a.avgRating * 3))[0]
+  const bestU23Item =
+    t.ageGroup === 'Senior'
+      ? [...awardPool].filter((x) => x.p.age <= 23).sort((a, b) => b.bestScore - a.bestScore)[0]
+      : undefined
+
+  const pickedIds = new Set<string>()
+  const pickBest = (
+    slotLabel: string,
+    pref: string[],
+    fall: string[]
+  ): IntlTournamentTopXIEntry | null => {
+    const sorted = [...awardPool].sort((a, b) => b.bestScore - a.bestScore)
+    const match =
+      sorted.find((x) => !pickedIds.has(x.p.id) && pref.includes(x.p.position)) ??
+      sorted.find((x) => !pickedIds.has(x.p.id) && fall.includes(x.p.position)) ??
+      sorted.find((x) => !pickedIds.has(x.p.id))
+    if (!match) return null
+    pickedIds.add(match.p.id)
+    return {
+      slotLabel,
+      playerId: match.p.id,
+      playerName: match.p.name,
+      teamId: match.nt.id,
+      teamName: match.nt.name,
+      teamIsoCode: match.nt.isoCode || match.nt.nationality,
+      clubId: match.p.clubId,
+      clubName: match.p.clubId ? (clubMap.get(match.p.clubId)?.name ?? 'Free Agent') : 'Free Agent',
+      position: match.p.position,
+      avgRating: match.avgRating,
+      goals: match.goals,
+      assists: match.assists,
+    }
+  }
+
+  const xiSlots: Array<{ slot: string; pref: string[]; fall: string[] }> = [
+    { slot: 'GK', pref: ['GK'], fall: ['GK'] },
+    { slot: 'LB', pref: ['LB'], fall: ['CB', 'RB', 'WM'] },
+    { slot: 'CB', pref: ['CB'], fall: ['LB', 'RB', 'DM'] },
+    { slot: 'CB', pref: ['CB'], fall: ['LB', 'RB', 'DM'] },
+    { slot: 'RB', pref: ['RB'], fall: ['CB', 'LB', 'WM'] },
+    { slot: 'CM', pref: ['DM', 'CM'], fall: ['AM', 'WM'] },
+    { slot: 'CM', pref: ['CM', 'AM'], fall: ['DM', 'WM'] },
+    { slot: 'CM', pref: ['CM', 'AM', 'DM'], fall: ['WM', 'LW', 'RW'] },
+    { slot: 'LW', pref: ['LW', 'WM'], fall: ['AM', 'ST', 'RW'] },
+    { slot: 'ST', pref: ['ST'], fall: ['LW', 'RW', 'AM'] },
+    { slot: 'RW', pref: ['RW', 'WM'], fall: ['AM', 'ST', 'LW'] },
+  ]
+  const topXI = xiSlots
+    .map((s) => pickBest(s.slot, s.pref, s.fall))
+    .filter((x): x is IntlTournamentTopXIEntry => x !== null)
+
+  const addIntlAchievement = (
+    item: { p: Player; nt: NationalTeam } | undefined,
+    awardType: string,
+    title: string
+  ) => {
+    if (!item) return
+    const normTid = t.id.trim().toLowerCase()
+    const awardKey = `${normTid}:${seasonLabel}:${awardType}:${item.p.id}`
+    if (!item.p.achievements.some((a) => a.id === awardKey)) {
+      item.p.achievements.unshift({
+        id: awardKey,
+        title,
+        clubId: item.nt.id,
+        clubName: item.nt.name,
+        season: seasonLabel,
+        category: 'Individu',
+        kind: 'individual',
+        isInternational: true,
+        countryCode: item.nt.isoCode || item.nt.nationality,
+      })
+    }
+  }
+
+  addIntlAchievement(topScorerItem, 'top_scorer', `Top Skor ${t.name}`)
+  addIntlAchievement(topAssistItem, 'top_assist', `Top Asis ${t.name}`)
+  addIntlAchievement(bestPlayerItem, 'best_player', `Pemain Terbaik ${t.name}`)
+  addIntlAchievement(bestGkItem, 'best_gk', `Kiper Terbaik ${t.name}`)
+  if (t.ageGroup === 'Senior' && bestU23Item) {
+    addIntlAchievement(bestU23Item, 'best_u23', `Pemain U-23 Terbaik ${t.name}`)
+  }
+  for (const xi of topXI) {
+    const p = playersById.get(xi.playerId)
+    const nt = teamMap.get(xi.teamId)
+    if (p && nt) addIntlAchievement({ p, nt }, 'top_xi', `Top XI ${t.name}`)
+  }
+
+  const record: IntlTournamentSeasonAward = {
+    tournamentId: t.id,
+    tournamentName: t.name,
+    season: seasonLabel,
+    cycleYear: intlState.cycleYear,
+    ageGroup: t.ageGroup,
+    championTeamId: t.championTeamId,
+    championName: champTeam?.name ?? t.championTeamId,
+    topScorer: toEntry(topScorerItem, topScorerItem?.goals ?? 0),
+    topAssist: toEntry(topAssistItem, topAssistItem?.assists ?? 0),
+    bestPlayer: toEntry(bestPlayerItem, bestPlayerItem?.avgRating ?? 0),
+    bestGoalkeeper: toEntry(bestGkItem, bestGkItem?.cleanSheets ?? 0),
+    ...(t.ageGroup === 'Senior'
+      ? { bestU23: toEntry(bestU23Item, bestU23Item?.avgRating ?? 0) }
+      : {}),
+    topXI,
+  }
+  intlState.tournamentAwards.unshift(record)
+  awardIntlTournamentChampionTrophies(t, nationalTeams, players, seasonLabel, intlState.tournamentAwards)
+  return record
+}
+
+export function selectEligibleNationalSquad(
+  nt: NationalTeam,
+  players: Player[],
+  level: 'Senior' | 'U20' | 'U17',
+  limit = 23
+): Player[] {
+  const maxAge = level === 'U17' ? 17 : level === 'U20' ? 20 : 99
+  const eligible = players.filter(
+    (p) =>
+      p.age <= maxAge &&
+      !p.injury &&
+      p.injuredWeeks === 0 &&
+      isPlayerEligibleForNation(p, nt)
+  )
+  eligible.sort((a, b) => b.overall - a.overall || b.potential - a.potential)
+  const gks = eligible.filter((p) => p.position === 'GK').slice(0, 3)
+  const outfield = eligible.filter((p) => p.position !== 'GK').slice(0, Math.max(0, limit - gks.length))
+  return [...gks, ...outfield]
 }
 
 export function syncInternationalDutyStatus(
@@ -1429,6 +2029,109 @@ export function syncInternationalDutyStatus(
       if (!activeTeamIds.has(nt.id)) continue
       for (const pid of nt.calledPlayerIds) {
         dutyByPlayerId.set(pid, { teamName: nt.name, untilDate })
+      }
+    }
+  }
+
+  // H-14 (2 weeks before agenda) automatic squad refresh for Senior, U20, and U17
+  if (intlState) {
+    const upcomingAgendaByTeam = new Map<
+      string,
+      Partial<Record<'Senior' | 'U20' | 'U17', { key: string; label: string }>>
+    >()
+    const setAgenda = (tid: string, lvl: 'Senior' | 'U20' | 'U17', key: string, label: string) => {
+      let entry = upcomingAgendaByTeam.get(tid)
+      if (!entry) {
+        entry = {}
+        upcomingAgendaByTeam.set(tid, entry)
+      }
+      if (!entry[lvl]) entry[lvl] = { key, label }
+    }
+
+    for (const t of intlState.tournaments) {
+      if (String(t.knockoutRound) === 'completed') continue
+      const lvl: 'Senior' | 'U20' | 'U17' =
+        t.ageGroup === 'U17' ? 'U17' : t.ageGroup === 'U20' ? 'U20' : 'Senior'
+      if (t.startWeek - week >= 0 && t.startWeek - week <= 2) {
+        for (const tid of t.participantIds) {
+          setAgenda(tid, lvl, `${t.id}_${t.startWeek}`, t.name)
+        }
+      }
+      for (const m of t.matches) {
+        if (!m.played && m.week - week >= 0 && m.week - week <= 2) {
+          setAgenda(m.homeTeamId, lvl, `${t.id}_w${m.week}`, t.name)
+          setAgenda(m.awayTeamId, lvl, `${t.id}_w${m.week}`, t.name)
+        }
+      }
+    }
+    for (const m of intlState.friendlyMatches) {
+      if (!m.played && m.week - week >= 0 && m.week - week <= 2) {
+        setAgenda(m.homeTeamId, 'Senior', `friendly_w${m.week}`, 'Friendly Match')
+        setAgenda(m.awayTeamId, 'Senior', `friendly_w${m.week}`, 'Friendly Match')
+      }
+    }
+    for (const brkWk of [7, 15, 32, 39]) {
+      if (brkWk - week >= 0 && brkWk - week <= 2) {
+        const brkLabel =
+          brkWk === 7
+            ? 'FIFA Matchday Sep/Okt'
+            : brkWk === 15
+              ? 'FIFA Matchday November'
+              : brkWk === 32
+                ? 'FIFA Matchday Maret'
+                : 'FIFA Matchday Juni'
+        for (const nt of nationalTeams) {
+          setAgenda(nt.id, 'Senior', `fifa_w${brkWk}`, brkLabel)
+        }
+      }
+    }
+
+    if (upcomingAgendaByTeam.size > 0) {
+      // Index eligible players once by nationality/secondaryNationality for O(P) scan
+      const playersByNat = new Map<string, Player[]>()
+      const pushNat = (nat: string | null | undefined, p: Player) => {
+        if (!nat) return
+        let arr = playersByNat.get(nat)
+        if (!arr) {
+          arr = []
+          playersByNat.set(nat, arr)
+        }
+        arr.push(p)
+      }
+      for (const p of players) {
+        pushNat(p.nationality, p)
+        pushNat(p.secondaryNationality, p)
+        pushNat(p.secondNationality, p)
+        pushNat(p.capTiedCountry, p)
+      }
+
+      for (const nt of nationalTeams) {
+        const ag = upcomingAgendaByTeam.get(nt.id)
+        if (!ag) continue
+        const pool = Array.from(
+          new Set([
+            ...(playersByNat.get(nt.nationality) ?? []),
+            ...(playersByNat.get(nt.name) ?? []),
+          ])
+        )
+        if (ag.Senior && nt.seniorSquadLastSyncKey !== ag.Senior.key) {
+          const picked = selectEligibleNationalSquad(nt, pool, 'Senior', 23)
+          if (picked.length > 0) nt.calledPlayerIds = picked.map((p) => p.id)
+          nt.seniorSquadLastSyncKey = ag.Senior.key
+          nt.seniorSquadUpdatedLabel = `Pembaruan terakhir: 2 minggu sebelum ${ag.Senior.label} (${currentDate})`
+        }
+        if (ag.U20 && nt.u20SquadLastSyncKey !== ag.U20.key) {
+          const picked = selectEligibleNationalSquad(nt, pool, 'U20', 21)
+          nt.u20CalledPlayerIds = picked.map((p) => p.id)
+          nt.u20SquadLastSyncKey = ag.U20.key
+          nt.u20SquadUpdatedLabel = `Pembaruan terakhir: 2 minggu sebelum ${ag.U20.label} (${currentDate})`
+        }
+        if (ag.U17 && nt.u17SquadLastSyncKey !== ag.U17.key) {
+          const picked = selectEligibleNationalSquad(nt, pool, 'U17', 21)
+          nt.u17CalledPlayerIds = picked.map((p) => p.id)
+          nt.u17SquadLastSyncKey = ag.U17.key
+          nt.u17SquadUpdatedLabel = `Pembaruan terakhir: 2 minggu sebelum ${ag.U17.label} (${currentDate})`
+        }
       }
     }
   }

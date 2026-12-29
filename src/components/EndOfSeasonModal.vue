@@ -88,6 +88,14 @@ function getStandingKeyForClubLeague(league: LeagueTier, group?: string): Standi
       return 'de_2_bundesliga'
     case 'de_3_liga':
       return 'de_3_liga'
+    case 'fr_ligue_1':
+      return 'fr_ligue_1'
+    case 'fr_ligue_2':
+      return 'fr_ligue_2'
+    case 'fr_ligue_3':
+      return 'fr_ligue_3'
+    case 'fr_national_1':
+      return 'fr_national_1_a'
     case 'sa_pro_league':
       return 'sa_pro_league'
     case 'sa_first_division':
@@ -239,6 +247,14 @@ const continentChampionSections = computed<ContinentChampionsSection[]>(() => {
       { title: 'J.League Cup', category: 'Piala', clubId: store.japaneseCups.jLeagueCup.championClubId },
       { title: 'Prince Takamado U18', category: 'Development', clubId: store.takamadoU18?.championClubId, resolveParent: true },
     ]),
+    mkCountry('kr', 'Korea Selatan', 'South Korea', [
+      { title: 'K League 1', category: 'Liga', clubId: store.getSortedStandings('kr_k_league_1')[0]?.clubId },
+      { title: 'K League 2', category: 'Liga', clubId: store.getSortedStandings('kr_k_league_2')[0]?.clubId },
+      { title: 'K3 League', category: 'Liga', clubId: store.getSortedStandings('kr_k3_league')[0]?.clubId },
+      { title: 'K4 League', category: 'Liga', clubId: store.getSortedStandings('kr_k4_league')[0]?.clubId },
+      { title: 'Korea Cup', category: 'Piala', clubId: store.koreanCups?.koreaCup.championClubId },
+      { title: 'Korean Super Cup', category: 'Piala', clubId: store.koreanCups?.superCup.championClubId },
+    ]),
   ])
 
   const southAmericaCountries = sortCountries([
@@ -303,6 +319,22 @@ const continentChampionSections = computed<ContinentChampionsSection[]>(() => {
       { title: 'LaLiga 2', category: 'Liga', clubId: store.getSortedStandings('es_laliga2')[0]?.clubId },
       { title: 'Copa del Rey', category: 'Piala', clubId: store.spanishCups?.copaDelRey.championClubId },
       { title: 'Supercopa de España', category: 'Piala', clubId: store.spanishCups?.supercopa.championClubId },
+    ]),
+    mkCountry('fr', 'Prancis', 'France', [
+      { title: 'Ligue 1', category: 'Liga', clubId: store.getSortedStandings('fr_ligue_1')[0]?.clubId },
+      { title: 'Ligue 2', category: 'Liga', clubId: store.getSortedStandings('fr_ligue_2')[0]?.clubId },
+      { title: 'Ligue 3', category: 'Liga', clubId: store.getSortedStandings('fr_ligue_3')[0]?.clubId },
+      { title: 'Coupe de France', category: 'Piala', clubId: store.frenchCups?.coupeDeFrance.championClubId },
+      { title: 'Trophée des Champions', category: 'Piala', clubId: store.frenchCups?.tropheeDesChampions.championClubId },
+      { title: 'Championnat National U19', category: 'Development', clubId: store.frenchU19?.championClubId, resolveParent: true },
+    ]),
+    mkCountry('nl', 'Belanda', 'Netherlands', [
+      { title: 'Eredivisie', category: 'Liga', clubId: store.getSortedStandings('nl_eredivisie')[0]?.clubId },
+      { title: 'Eerste Divisie', category: 'Liga', clubId: store.getSortedStandings('nl_eerste_divisie')[0]?.clubId },
+      { title: 'Tweede Divisie', category: 'Liga', clubId: store.getSortedStandings('nl_tweede_divisie')[0]?.clubId },
+      { title: 'KNVB Beker', category: 'Piala', clubId: store.dutchCups?.knvbBeker.championClubId },
+      { title: 'Johan Cruyff Shield', category: 'Piala', clubId: store.dutchCups?.johanCruyffShield.championClubId },
+      { title: 'O21 Divisie 1', category: 'Development', clubId: store.dutchO21?.championClubId, resolveParent: true },
     ]),
   ])
 

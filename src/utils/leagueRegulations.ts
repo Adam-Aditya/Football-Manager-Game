@@ -116,6 +116,9 @@ const COUNTRY_TO_ISO3: Record<string, string> = {
   spain: 'ESP', spanyol: 'ESP', esp: 'ESP', es: 'ESP',
   england: 'ENG', inggris: 'ENG', eng: 'ENG', 'gb-eng': 'ENG',
   germany: 'DEU', jerman: 'DEU', deu: 'DEU', ger: 'DEU', de: 'DEU',
+  france: 'FRA', prancis: 'FRA', fra: 'FRA', fr: 'FRA',
+  netherlands: 'NLD', belanda: 'NLD', ned: 'NLD', nld: 'NLD', nl: 'NLD',
+  'south korea': 'KOR', 'korea selatan': 'KOR', kor: 'KOR', kr: 'KOR',
   'saudi arabia': 'KSA', 'arab saudi': 'KSA', ksa: 'KSA', sa: 'KSA', sau: 'KSA',
   morocco: 'MAR', maroko: 'MAR', mar: 'MAR', ma: 'MAR',
   argentina: 'ARG', arg: 'ARG', ar: 'ARG',
@@ -135,6 +138,9 @@ function getLeagueHomeIso3(league?: LeagueTier | null): string {
   if (league.startsWith('es_')) return 'ESP'
   if (league.startsWith('en_')) return 'ENG'
   if (league.startsWith('de_')) return 'DEU'
+  if (league.startsWith('fr_')) return 'FRA'
+  if (league.startsWith('nl_')) return 'NLD'
+  if (league.startsWith('kr_')) return 'KOR'
   if (league.startsWith('sa_')) return 'KSA'
   if (league.startsWith('ma_')) return 'MAR'
   if (league.startsWith('ar_')) return 'ARG'
@@ -142,11 +148,18 @@ function getLeagueHomeIso3(league?: LeagueTier | null): string {
 }
 
 export function isForeignPlayerForClub(
-  player: Pick<Player, 'nationality' | 'secondaryNationality' | 'secondNationality'>,
+  player: Pick<Player, 'nationality' | 'secondaryNationality' | 'secondNationality' | 'capTiedCountry'>,
   clubOrLeague?: Pick<Club, 'league'> | LeagueTier | null
 ): boolean {
   const league = typeof clubOrLeague === 'string' ? clubOrLeague : clubOrLeague?.league
   const homeIso3 = getLeagueHomeIso3(league)
+  // Priority 1: If already cap-tied to a national team, compare represented nation against club's home country
+  if (player.capTiedCountry) {
+    const capIso3 = normalizeCountryToIso3(player.capTiedCountry)
+    if (capIso3 !== '') {
+      return capIso3 !== homeIso3
+    }
+  }
   const nat1 = normalizeCountryToIso3(player.nationality)
   const nat2 = normalizeCountryToIso3(player.secondaryNationality ?? player.secondNationality)
   if (nat1 === homeIso3 || (nat2 !== '' && nat2 === homeIso3)) {
@@ -155,13 +168,48 @@ export function isForeignPlayerForClub(
   return true
 }
 
+const FRENCH_COTONOU_AND_EXEMPT_COUNTRIES = new Set([
+  'Senegal', 'Ivory Coast', "Cote d'Ivoire", 'Mali', 'Cameroon', 'Guinea', 'Burkina Faso',
+  'Gabon', 'Congo', 'DR Congo', 'Togo', 'Benin', 'Niger', 'Mauritania', 'Madagascar',
+  'Cape Verde', 'Central African Republic', 'Comoros', 'Nigeria', 'Ghana', 'Kenya',
+  'South Africa', 'Angola', 'Zimbabwe', 'Zambia', 'Mozambique', 'Jamaica',
+])
+
+export function isFrenchNonEuLeague(league?: LeagueTier | string | null): boolean {
+  return league === 'fr_ligue_1' || league === 'fr_ligue_2'
+}
+
+export interface FrenchLeagueRules {
+  maxNonEuSquad: number
+  maxNonEuDsp: number
+}
+
+export function getFrenchLeagueRules(league?: LeagueTier | string | null): FrenchLeagueRules | null {
+  if (league === 'fr_ligue_1') return { maxNonEuSquad: 4, maxNonEuDsp: 4 }
+  if (league === 'fr_ligue_2') return { maxNonEuSquad: 2, maxNonEuDsp: 2 }
+  return null
+}
+
+export function isNonEuFrance(
+  player: Pick<Player, 'nationality' | 'secondaryNationality' | 'secondNationality' | 'hasEuPassport'>
+): boolean {
+  if (player.hasEuPassport) return false
+  const nat1 = player.nationality
+  const nat2 = player.secondaryNationality ?? player.secondNationality
+  if (EU_AND_ASSOCIATED_COUNTRIES.has(nat1) || FRENCH_COTONOU_AND_EXEMPT_COUNTRIES.has(nat1)) return false
+  if (nat2 && (EU_AND_ASSOCIATED_COUNTRIES.has(nat2) || FRENCH_COTONOU_AND_EXEMPT_COUNTRIES.has(nat2))) return false
+  return true
+}
+
 export function isForeignPlayer(
-  player: Pick<Player, 'nationality' | 'secondaryNationality' | 'secondNationality' | 'hasEuPassport' | 'monthsInSpain'>,
+  player: Pick<Player, 'nationality' | 'secondaryNationality' | 'secondNationality' | 'capTiedCountry' | 'hasEuPassport' | 'monthsInSpain'>,
   league?: LeagueTier | null
 ): boolean {
   if (!league || league.startsWith('en_') || league.startsWith('de_')) return false
   if (isSpanishNonEuLeague(league)) return isNonEuSpain(player)
   if (league.startsWith('es_')) return false
+  if (isFrenchNonEuLeague(league)) return isNonEuFrance(player)
+  if (league.startsWith('fr_')) return false
   return isForeignPlayerForClub(player, league)
 }
 
@@ -216,6 +264,54 @@ export function getLeagueRegulation(league?: LeagueTier | null): LeagueRegulatio
       maxForeignSquad: isJfl ? 3 : 99,
       maxForeignDsp,
       maxForeignOnPitch: maxForeignDsp,
+      matchdaySquadSize: 20,
+      minU23Squad: 0,
+      requireU21Starter: false,
+      maxSeniorOnPitch: null,
+      minYouthSquad: 0,
+      oneClubPerSeason: false,
+    }
+  }
+  if (league?.startsWith('kr_')) {
+    const isSemiPro = league === 'kr_k3_league' || league === 'kr_k4_league'
+    return {
+      maxSquadSize: isSemiPro ? 32 : 35,
+      maxForeignSquad: isSemiPro ? 3 : 6,
+      maxForeignDsp: isSemiPro ? 3 : 4,
+      maxForeignOnPitch: isSemiPro ? 3 : 4,
+      matchdaySquadSize: 20,
+      minU23Squad: 0,
+      requireU21Starter: false,
+      maxSeniorOnPitch: null,
+      minYouthSquad: 0,
+      oneClubPerSeason: false,
+    }
+  }
+  if (league?.startsWith('nl_')) {
+    const isTweede = league === 'nl_tweede_divisie'
+    return {
+      maxSquadSize: isTweede ? 30 : 35,
+      maxForeignSquad: 99,
+      maxForeignDsp: 99,
+      maxForeignOnPitch: 99,
+      matchdaySquadSize: 20,
+      minU23Squad: 0,
+      requireU21Starter: false,
+      maxSeniorOnPitch: null,
+      minYouthSquad: 0,
+      oneClubPerSeason: false,
+    }
+  }
+  if (league?.startsWith('fr_')) {
+    const isLigue1 = league === 'fr_ligue_1'
+    const isLigue2 = league === 'fr_ligue_2'
+    const isN1 = league === 'fr_national_1'
+    const maxNonEu = isLigue1 ? 4 : isLigue2 ? 2 : 99
+    return {
+      maxSquadSize: isN1 ? 30 : 35,
+      maxForeignSquad: maxNonEu,
+      maxForeignDsp: maxNonEu,
+      maxForeignOnPitch: maxNonEu,
       matchdaySquadSize: 20,
       minU23Squad: 0,
       requireU21Starter: false,
@@ -628,6 +724,8 @@ export function isDevelopmentLeague(league?: LeagueTier | null): boolean {
     league === 'br_cbf_u20' ||
     league === 'it_primavera_1' ||
     league === 'de_u19_nachwuchsliga' ||
+    league === 'fr_national_u19' ||
+    league === 'nl_o21' ||
     league === 'ar_proyeccion'
   )
 }
@@ -639,6 +737,8 @@ export const DEVELOPMENT_AGE_LIMITS: Partial<Record<LeagueTier, number>> = {
   br_cbf_u20: 20,
   it_primavera_1: 20,
   de_u19_nachwuchsliga: 19,
+  fr_national_u19: 19,
+  nl_o21: 21,
   ar_proyeccion: 21,
 }
 

@@ -26,6 +26,28 @@ import {
   GERMAN_CLUBS,
   GERMAN_U19_PARENT_IDS,
 } from '../data/germanClubs'
+import {
+  buildFrenchU19Club,
+  FRENCH_CLUBS,
+  FRENCH_N1_RESERVE_POOL,
+  FRENCH_U19_PARENT_IDS,
+  FRENCH_U19_TEAMS_CONFIG,
+} from '../data/frenchClubs'
+import { DUTCH_CLUBS, DUTCH_O21_CLUBS } from '../data/dutchClubs'
+import { getKoreanClubFacilities, KOREAN_CLUBS } from '../data/koreanClubs'
+import { generateDutchCups, advanceKnvbBekerRound } from '../utils/dutchCupEngine'
+import {
+  createInitialDutchPlayoffState,
+  generateDutchO21Season,
+  makeTwoLegTie,
+} from '../utils/dutchPlayoffEngine'
+import { generateKoreanCups, advanceKoreaCupRound } from '../utils/koreanCupEngine'
+import {
+  createInitialKoreanPlayoffState,
+  generateK1SplitFixtures,
+  makeKrSingleTie,
+  makeKrTwoLegTie,
+} from '../utils/koreanPlayoffEngine'
 import { SAUDI_CLUBS_DATA } from '../data/saudiClubs'
 import { MOROCCAN_CLUBS_DATA } from '../data/moroccanClubs'
 import {
@@ -66,6 +88,9 @@ import type {
   GermanCupsState,
   GermanPlayoffBracket,
   GermanU19State,
+  FrenchCupsState,
+  FrenchPlayoffBracket,
+  FrenchU19State,
   SaudiCupsState,
   SaudiPlayoffBracket,
   MoroccoCupsState,
@@ -149,6 +174,15 @@ import {
   initializeGermanU19,
 } from '../utils/germanCupEngine'
 import {
+  advanceCoupeDeFranceRound,
+  advanceFrenchPlayoffs,
+  advanceFrenchU19Knockout,
+  createFrenchPlayoffs,
+  createFrenchU19KnockoutTies,
+  initializeFrenchCups,
+  initializeFrenchU19Groups,
+} from '../utils/frenchCupEngine'
+import {
   advanceSaudiCups,
   buildSaudiFirstDivisionPlayoff,
   initializeSaudiCups,
@@ -206,6 +240,8 @@ import {
   calculateWeeklyWageFromMarketValue,
   computeEuropeAnchorValue,
   computeJapanAnchorValue,
+  computeKoreaAnchorValue,
+  type KoreaLeagueTier,
   isEuropeanLeague,
   recalculateSinglePlayerMarketValue,
   updateDynamicMarketValues,
@@ -216,12 +252,16 @@ import { simulateMatch } from '../utils/matchEngine'
 import {
   createInitialStandings,
   createNextCupRoundTies,
+  enforceMin3DayMatchSpacing,
   generateBrazilianLeagueFixtures,
   generateCbfU20Fixtures,
   generateEpaU20GroupFixtures,
   generateInitialLeagueFixtures,
   generateItalianLeagueFixtures,
   generateGermanLeagueFixtures,
+  generateFrenchLeagueFixtures,
+  generateDutchLeagueFixtures,
+  generateKoreanLeagueFixtures,
   generateSaudiLeagueFixtures,
   generateMoroccoLeagueFixtures,
   generateArgentinaLeagueFixtures,
@@ -248,6 +288,10 @@ import {
   recordNationalTeamStats,
   simulateInternationalWeek,
   syncInternationalDutyStatus,
+  computeAndStoreIntlTournamentAwards,
+  awardIntlTournamentChampionTrophies,
+  dedupeIntlTeamTrophies,
+  enforceIntlMin3DayMatchSpacing,
 } from '../utils/internationalEngine'
 import { initializeWcQualificationCycle } from '../utils/wcQualificationEngine'
 import {
@@ -260,6 +304,7 @@ import {
   generateAllU21Players,
   generateAllCbfU20Players,
   generateAllGermanU19Players,
+  generateAllFrenchU19Players,
   generateAllPrimavera1Players,
   generateCbfU20TeamPlayers,
   generateInitialPlayers,
@@ -270,6 +315,8 @@ import {
   rescaleU21PlayerToDevelopmentTier,
   estimateMarketValueIdr,
   generatePlayerNameByNationality,
+  normalizePlayerFullName,
+  resetUsedPlayerNames,
   isGenericFallbackGeneratedName,
   isIndonesianGeneratedName,
   validateAndFixStartingXI,
@@ -328,6 +375,30 @@ interface GameState {
   }
   germanPlayoffs: GermanPlayoffBracket
   germanU19: GermanU19State
+  frenchCups: FrenchCupsState
+  frenchPlayoffs: FrenchPlayoffBracket
+  frenchU19: FrenchU19State
+  frenchN1ReserveClubs: Club[]
+  lastFrenchWinners?: {
+    ligue1ChampionId?: string | null
+    ligue1RunnerUpId?: string | null
+    coupeDeFranceChampionId?: string | null
+  }
+  dutchCups: import('../utils/dutchCupEngine').DutchCupsState
+  dutchPlayoffs: import('../utils/dutchPlayoffEngine').DutchPlayoffState
+  dutchO21: import('../utils/dutchPlayoffEngine').DutchO21State
+  lastDutchWinners?: {
+    eredivisieChampionId?: string | null
+    eredivisieRunnerUpId?: string | null
+    knvbBekerChampionId?: string | null
+  }
+  koreanCups: import('../utils/koreanCupEngine').KoreanCupsState
+  koreanPlayoffs: import('../utils/koreanPlayoffEngine').KoreanPlayoffState
+  lastKoreanWinners?: {
+    k1ChampionId?: string | null
+    k1RunnerUpId?: string | null
+    koreaCupChampionId?: string | null
+  }
   saudiCups: SaudiCupsState
   lastSaudiWinners?: SaudiLastWinners
   saudiPlayoffs: SaudiPlayoffBracket
@@ -338,7 +409,29 @@ interface GameState {
   conmebolDevMarketValueCalibrated?: boolean
   wageScaleV2Calibrated?: boolean
   jleagueMarketValueV2Calibrated?: boolean
+  kleagueMarketValueV2Calibrated?: boolean
+  kleagueMarketValueV3Calibrated?: boolean
+  kleagueOvrRebalancedV1?: boolean
+  kleagueFacilitiesV1Rebalanced?: boolean
   europeanMarketValueV2Calibrated?: boolean
+  logosSyncedV2?: boolean
+  uniquePlayerNamesV1Migrated?: boolean
+  nedAcademyNationalityV1Fixed?: boolean
+  dedupePlayerAchievementsV1?: boolean
+  dedupeClubTrophiesV1?: boolean
+  backfillAwardArchivesV1?: boolean
+  fixMatchSpacingMin3DaysV1?: boolean
+  fixAllLeaguesMatchSpacingMin3DaysV1?: boolean
+  fixAllLeaguesMatchSpacingMin3DaysV2?: boolean
+  resolveLeagueCupOverlapV3?: boolean
+  backfillIntlTournamentAwardsV1?: boolean
+  fixIntlMatchSpacingMin3DaysV1?: boolean
+  fixIntlAwardEligibilityV2?: boolean
+  fixKLeagueLogosV1?: boolean
+  refreshJobCenterAllCountriesV1?: boolean
+  backfillIntlTeamTrophiesV1?: boolean
+  backfillAllIntlTeamTrophiesV2?: boolean
+  recordedTrophyKeys: string[]
   argentinaCups: ArgentinaCupsState
   argentinaPlayoffs: ArgentinaPlayoffBracket
   argentinaProyeccion: ArgentinaProyeccionState
@@ -437,15 +530,72 @@ const INITIAL_VACANT_CLUBS: Record<string, VacancyReason> = {
   'br-santos': 'Dipecat',
   'br-coritiba': 'Kontrak Berakhir',
   'br-guarani': 'Putus Kontrak',
+  // Italia (Serie A - B)
+  'it-lazio': 'Kontrak Berakhir',
+  'it-sassuolo': 'Dipecat',
+  'it-pisa': 'Mengundurkan Diri',
+  // Jerman (Bundesliga - 2. Bundesliga)
+  'de-stuttgart': 'Kontrak Berakhir',
+  'de-koln': 'Dipecat',
+  'de-hsv': 'Putus Kontrak',
+  // Prancis (Ligue 1 - Ligue 2 & Reserve)
+  'fr-marseille': 'Dipecat',
+  'fr-reims': 'Kontrak Berakhir',
+  'fr-saint-etienne': 'Putus Kontrak',
+  'fr-psg-b': 'Kontrak Berakhir',
+  // Belanda (Eredivisie - Eerste Divisie & Jong)
+  'nl-utrecht': 'Kontrak Berakhir',
+  'nl-excelsior': 'Dipecat',
+  'nl-volendam': 'Mengundurkan Diri',
+  'nl-jong-psv': 'Mengundurkan Diri',
+  // Korea Selatan (K1 - K4 & Tim B)
+  'kr-suwon-fc': 'Dipecat',
+  'kr-incheon': 'Kontrak Berakhir',
+  'kr-siheung': 'Putus Kontrak',
+  'kr-namyangju': 'Mengundurkan Diri',
+  'kr-jeonbuk-b': 'Kontrak Berakhir',
+  // Arab Saudi (Pro League - First Division)
+  'sa-al-shabab': 'Kontrak Berakhir',
+  'sa-al-raed': 'Dipecat',
+  'sa-al-wehda': 'Putus Kontrak',
+  // Maroko (Botola Pro - Botola 2)
+  'ma-fus-rabat': 'Kontrak Berakhir',
+  'ma-moghreb-tetouan': 'Dipecat',
+  'ma-mc-oujda': 'Mengundurkan Diri',
+  // Argentina (Liga Profesional - Primera Nacional)
+  'ar-huracan': 'Kontrak Berakhir',
+  'ar-godoy-cruz': 'Dipecat',
+  'ar-colon': 'Putus Kontrak',
 }
 
 const INITIAL_VACANT_DEV_TEAMS: Record<string, VacancyReason> = {
+  // Indonesia (EPA One U20)
+  'persija-u20': 'Kontrak Berakhir',
+  'persib-u20': 'Mengundurkan Diri',
+  // Inggris (Premier League 2)
+  'en-arsenal-u21': 'Kontrak Berakhir',
+  'en-aston-villa-u21': 'Mengundurkan Diri',
   // Jepang (Prince Takamado U18)
   'jp-aomori-yamada-u18': 'Kontrak Berakhir',
   'jp-shizuoka-gakuen-u18': 'Mengundurkan Diri',
   // Brasil (CBF U20)
   'br-flamengo-u20': 'Mengundurkan Diri',
   'br-palmeiras-u20': 'Kontrak Berakhir',
+  // Italia (Primavera 1)
+  'it-inter-u20': 'Kontrak Berakhir',
+  'it-juventus-u20': 'Mengundurkan Diri',
+  // Jerman (U19 DFB-Nachwuchsliga)
+  'de-bayern-u19': 'Kontrak Berakhir',
+  'de-dortmund-u19': 'Mengundurkan Diri',
+  // Prancis (Championnat National U19)
+  'fr-psg-u19': 'Kontrak Berakhir',
+  'fr-lille-u19': 'Mengundurkan Diri',
+  // Belanda (O21 Divisie 1)
+  'nl-feyenoord-o21': 'Kontrak Berakhir',
+  'nl-twente-o21': 'Mengundurkan Diri',
+  // Argentina (Copa LPF Proyección)
+  'ar-boca-juniors-proyeccion': 'Kontrak Berakhir',
+  'ar-racing-club-proyeccion': 'Mengundurkan Diri',
 }
 
 function addWeeksToDate(startDateStr: string, weeks: number): string {
@@ -462,6 +612,24 @@ function addDaysToDate(dateStr: string, days: number): string {
 
 function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T
+}
+
+function normalizeTrophyTitle(title: string): string {
+  return title
+    .trim()
+    .toLowerCase()
+    .replace(/^juara\s+/i, '')
+    .replace(/\s+/g, ' ')
+}
+
+function buildTrophyDedupKey(
+  title: string,
+  clubIdOrName: string | null | undefined,
+  season: string
+): string {
+  const normTitle = normalizeTrophyTitle(title)
+  const normClub = (clubIdOrName ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return `${normTitle}:${normClub}:${season.trim()}`
 }
 
 export const useGameStore = defineStore('game', {
@@ -563,6 +731,41 @@ export const useGameStore = defineStore('game', {
       de_u19_c: {},
       de_u19_d: {},
       de_u19_ko: {},
+      fr_ligue_1: {},
+      fr_ligue_2: {},
+      fr_ligue_3: {},
+      fr_national_1_a: {},
+      fr_national_1_b: {},
+      fr_national_1_c: {},
+      fr_ligue_2_playoff: {},
+      fr_barrage_1_2: {},
+      fr_barrage_2_3: {},
+      fr_coupe_de_france: {},
+      fr_trophee_des_champions: {},
+      fr_u19_a: {},
+      fr_u19_b: {},
+      fr_u19_c: {},
+      fr_u19_d: {},
+      fr_u19_ko: {},
+      nl_eredivisie: {},
+      nl_eerste_divisie: {},
+      nl_tweede_divisie: {},
+      nl_na_competitie: {},
+      nl_jong_playoff: {},
+      nl_knvb_beker: {},
+      nl_johan_cruyff_shield: {},
+      nl_o21_fall: {},
+      nl_o21_spring: {},
+      nl_o21_final: {},
+      kr_k_league_1: {},
+      kr_k_league_1_final_a: {},
+      kr_k_league_1_final_b: {},
+      kr_k_league_2: {},
+      kr_k3_league: {},
+      kr_k4_league: {},
+      kr_playoff: {},
+      kr_korea_cup: {},
+      kr_super_cup: {},
       sa_pro_league: {},
       sa_first_division: {},
       sa_first_division_playoff: {},
@@ -645,6 +848,50 @@ export const useGameStore = defineStore('game', {
     lastGermanWinners: undefined,
     germanPlayoffs: { created: false },
     germanU19: { groups: [], knockoutCreated: false, ties: [], championClubId: null, runnerUpClubId: null },
+    frenchCups: {
+      coupeDeFrance: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'qual' },
+      tropheeDesChampions: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'final' },
+    },
+    frenchPlayoffs: {
+      ligue2PrelimCreated: false,
+      ligue2FinalCreated: false,
+      barrage12Created: false,
+      barrage23Created: false,
+    },
+    frenchU19: { groups: [], knockoutCreated: false, ties: [], championClubId: null, runnerUpClubId: null },
+    frenchN1ReserveClubs: [],
+    dutchCups: {
+      knvbBeker: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'r1' },
+      johanCruyffShield: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'final' },
+    },
+    dutchPlayoffs: {
+      naCompetitieCreated: false,
+      naCompetitieFinalCreated: false,
+      jongPlayoffCreated: false,
+      semis: [],
+    },
+    dutchO21: {
+      fallChampionClubId: null,
+      springChampionClubId: null,
+      finalCreated: false,
+      championClubId: null,
+      runnerUpClubId: null,
+    },
+    koreanCups: {
+      koreaCup: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'r1' },
+      superCup: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'final' },
+    },
+    koreanPlayoffs: {
+      splitCreated: false,
+      finalAClubIds: [],
+      finalBClubIds: [],
+      k2PrelimCreated: false,
+      k2FinalCreated: false,
+      k1K2PlayoffsCreated: false,
+      k3K4PlayoffCreated: false,
+      promotedToK1: [],
+      relegatedFromK1: [],
+    },
     saudiCups: {
       kingsCup: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'r32' },
       superCup: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'sf' },
@@ -661,7 +908,27 @@ export const useGameStore = defineStore('game', {
     conmebolDevMarketValueCalibrated: true,
     wageScaleV2Calibrated: true,
     jleagueMarketValueV2Calibrated: true,
+    kleagueMarketValueV2Calibrated: true,
+    kleagueMarketValueV3Calibrated: true,
+    kleagueOvrRebalancedV1: true,
+    kleagueFacilitiesV1Rebalanced: true,
     europeanMarketValueV2Calibrated: true,
+    logosSyncedV2: true,
+    dedupePlayerAchievementsV1: true,
+    dedupeClubTrophiesV1: true,
+    backfillAwardArchivesV1: true,
+    fixMatchSpacingMin3DaysV1: true,
+    fixAllLeaguesMatchSpacingMin3DaysV1: true,
+    fixAllLeaguesMatchSpacingMin3DaysV2: true,
+    resolveLeagueCupOverlapV3: true,
+    backfillIntlTournamentAwardsV1: true,
+    fixIntlMatchSpacingMin3DaysV1: true,
+    fixIntlAwardEligibilityV2: true,
+    fixKLeagueLogosV1: true,
+    refreshJobCenterAllCountriesV1: true,
+    backfillIntlTeamTrophiesV1: true,
+    backfillAllIntlTeamTrophiesV2: true,
+    recordedTrophyKeys: [],
     argentinaCups: {
       copaArgentina: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'r64' },
       trofeoCampeones: { ties: [], championClubId: null, runnerUpClubId: null, currentRoundKey: 'pending' },
@@ -960,8 +1227,34 @@ export const useGameStore = defineStore('game', {
       }
       return list
     },
+    frenchU19Teams(): Club[] {
+      return FRENCH_U19_TEAMS_CONFIG.map((cfg) => {
+        const parent = cfg.parentClubId ? this.clubs.find((c) => c.id === cfg.parentClubId) : undefined
+        const team = buildFrenchU19Club(cfg, parent)
+        const vac = this.devTeamVacancies?.[team.id]
+        if (vac) {
+          team.managerName = vac.managerName
+          team.vacancyReason = vac.vacancyReason
+        }
+        return team
+      })
+    },
+    dutchO21Teams(): Club[] {
+      return DUTCH_O21_CLUBS.map((c) => {
+        const team = deepClone(c)
+        team.logoUrl = getClubLogoUrl(team.id, team.parentClubId)
+        const vac = this.devTeamVacancies?.[team.id]
+        if (vac) {
+          team.managerName = vac.managerName
+          team.vacancyReason = vac.vacancyReason
+        }
+        return team
+      })
+    },
     hasU19TeamForClub(): (clubId: string) => boolean {
-      return (clubId: string) => (GERMAN_U19_PARENT_IDS as readonly string[]).includes(clubId)
+      return (clubId: string) =>
+        (GERMAN_U19_PARENT_IDS as readonly string[]).includes(clubId) ||
+        FRENCH_U19_PARENT_IDS.has(clubId)
     },
     userU19Players(): Player[] {
       const clubId = this.manager.clubId
@@ -1100,11 +1393,13 @@ export const useGameStore = defineStore('game', {
       for (const c of this.argentinaProyeccionTeams) map[c.id] = c
       for (const c of this.primavera1Teams) map[c.id] = c
       for (const c of this.germanU19Teams) map[c.id] = c
+      for (const c of this.frenchU19Teams) map[c.id] = c
+      for (const c of this.dutchO21Teams) map[c.id] = c
       for (const c of this.u18Teams) map[c.id] = c
       return map
     },
     allManageableClubs(state): Club[] {
-      return [...state.clubs, ...this.u21Teams, ...this.u20Teams, ...this.cbfU20Teams, ...this.argentinaProyeccionTeams, ...this.primavera1Teams, ...this.germanU19Teams, ...this.u18Teams]
+      return [...state.clubs, ...this.u21Teams, ...this.u20Teams, ...this.cbfU20Teams, ...this.argentinaProyeccionTeams, ...this.primavera1Teams, ...this.germanU19Teams, ...this.frenchU19Teams, ...this.dutchO21Teams, ...this.u18Teams]
     },
     userNextFixture(state): MatchFixture | undefined {
       return state.fixtures
@@ -1154,6 +1449,11 @@ export const useGameStore = defineStore('game', {
       const brazilianClubs = deepClone(BRAZILIAN_CLUBS)
       const italianClubs = deepClone(ITALIAN_CLUBS)
       const germanClubs = deepClone(GERMAN_CLUBS)
+      const frenchClubs = deepClone(FRENCH_CLUBS)
+      const frenchN1ReserveClubs = deepClone(FRENCH_N1_RESERVE_POOL)
+      const dutchClubs = deepClone(DUTCH_CLUBS)
+      const dutchO21Clubs = deepClone(DUTCH_O21_CLUBS)
+      const koreanClubs = deepClone(KOREAN_CLUBS)
       const saudiClubs = deepClone(SAUDI_CLUBS_DATA)
       const moroccanClubs = deepClone(MOROCCAN_CLUBS_DATA)
       const argentinaClubs = deepClone(ARGENTINA_CLUBS)
@@ -1168,6 +1468,11 @@ export const useGameStore = defineStore('game', {
         ...brazilianClubs,
         ...italianClubs,
         ...germanClubs,
+        ...frenchClubs,
+        ...frenchN1ReserveClubs,
+        ...dutchClubs,
+        ...dutchO21Clubs,
+        ...koreanClubs,
         ...saudiClubs,
         ...moroccanClubs,
         ...argentinaClubs,
@@ -1175,6 +1480,7 @@ export const useGameStore = defineStore('game', {
         c.logoUrl = getClubLogoUrl(c.id, c.parentClubId)
       }
       const nationalTeams = deepClone(NATIONAL_TEAMS_DATA)
+      resetUsedPlayerNames()
       const players = generateInitialPlayers([
         ...clubs,
         ...reserveClubs,
@@ -1186,6 +1492,11 @@ export const useGameStore = defineStore('game', {
         ...brazilianClubs,
         ...italianClubs,
         ...germanClubs,
+        ...frenchClubs,
+        ...frenchN1ReserveClubs,
+        ...dutchClubs,
+        ...dutchO21Clubs,
+        ...koreanClubs,
         ...saudiClubs,
         ...moroccanClubs,
         ...argentinaClubs,
@@ -1214,7 +1525,7 @@ export const useGameStore = defineStore('game', {
       }
 
       // Mark initial vacant clubs across all countries & leagues (headCoach === null)
-      const activeClubs = [...clubs, ...englishClubs, ...japaneseClubs, ...spanishClubs, ...brazilianClubs, ...italianClubs, ...germanClubs, ...saudiClubs, ...moroccanClubs, ...argentinaClubs]
+      const activeClubs = [...clubs, ...englishClubs, ...japaneseClubs, ...spanishClubs, ...brazilianClubs, ...italianClubs, ...germanClubs, ...frenchClubs, ...dutchClubs, ...koreanClubs, ...saudiClubs, ...moroccanClubs, ...argentinaClubs]
       for (const c of activeClubs) {
         if (INITIAL_VACANT_CLUBS[c.id] && c.id !== options.clubId) {
           c.managerName = null
@@ -1261,7 +1572,25 @@ export const useGameStore = defineStore('game', {
                       ? 66
                       : chosenClub.league === 'ar_primera_nacional'
                         ? 54
-                        : 44
+                        : chosenClub.league === 'fr_ligue_1'
+                          ? 68
+                          : chosenClub.league === 'fr_ligue_2'
+                            ? 58
+                            : chosenClub.league === 'fr_ligue_3'
+                              ? 50
+                              : chosenClub.league === 'nl_eredivisie'
+                                ? 66
+                                : chosenClub.league === 'nl_eerste_divisie'
+                                  ? 56
+                                  : chosenClub.league === 'nl_tweede_divisie'
+                                    ? 46
+                                    : chosenClub.league === 'kr_k_league_1'
+                                      ? 64
+                                      : chosenClub.league === 'kr_k_league_2'
+                                        ? 54
+                                        : chosenClub.league === 'kr_k3_league' || chosenClub.league === 'kr_k4_league'
+                                          ? 44
+                                          : 44
         : chosenNat
           ? 68
           : 40
@@ -1289,7 +1618,27 @@ export const useGameStore = defineStore('game', {
                             ? 145_000_000
                             : chosenClub.league === 'ar_primera_nacional'
                               ? 52_000_000
-                              : chosenClub.league === 'super_league'
+                              : chosenClub.league === 'fr_ligue_1'
+                                ? 420_000_000
+                                : chosenClub.league === 'fr_ligue_2'
+                                  ? 160_000_000
+                                  : chosenClub.league === 'fr_ligue_3'
+                                    ? 75_000_000
+                                    : chosenClub.league === 'fr_national_1'
+                                      ? 38_000_000
+                                      : chosenClub.league === 'nl_eredivisie'
+                                        ? 320_000_000
+                                        : chosenClub.league === 'nl_eerste_divisie'
+                                          ? 120_000_000
+                                          : chosenClub.league === 'nl_tweede_divisie'
+                                            ? 42_000_000
+                                            : chosenClub.league === 'kr_k_league_1'
+                                              ? 180_000_000
+                                              : chosenClub.league === 'kr_k_league_2'
+                                                ? 85_000_000
+                                                : chosenClub.league === 'kr_k3_league' || chosenClub.league === 'kr_k4_league'
+                                                  ? 36_000_000
+                                                  : chosenClub.league === 'super_league'
                         ? 120_000_000
                         : chosenClub.league === 'championship'
                           ? 65_000_000
@@ -1313,7 +1662,7 @@ export const useGameStore = defineStore('game', {
       this.isPreSeason = true
       this.preSeasonDaysLeft = 14
       this.currentDate = '2026-07-18'
-      this.clubs = [...clubs, ...englishClubs, ...japaneseClubs, ...spanishClubs, ...brazilianClubs, ...italianClubs, ...germanClubs, ...saudiClubs, ...moroccanClubs, ...argentinaClubs]
+      this.clubs = [...clubs, ...englishClubs, ...japaneseClubs, ...spanishClubs, ...brazilianClubs, ...italianClubs, ...germanClubs, ...frenchClubs, ...dutchClubs, ...koreanClubs, ...saudiClubs, ...moroccanClubs, ...argentinaClubs]
       const premierLeagueParentIds = this.clubs
         .filter((c) => c.league === 'en_premier_league')
         .map((c) => c.id)
@@ -1338,10 +1687,15 @@ export const useGameStore = defineStore('game', {
           club.hasU18Team = true
           club.u18TeamId = `${club.id}-u18`
         }
+        if (FRENCH_U19_PARENT_IDS.has(club.id)) {
+          club.hasU19Team = true
+          club.u19TeamId = `${club.id}-u19`
+        }
       }
       this.reserveClubs = reserveClubs
       this.englishNorthReserveClubs = englishNorthReserveClubs
       this.englishSouthReserveClubs = englishSouthReserveClubs
+      this.frenchN1ReserveClubs = frenchN1ReserveClubs
       this.nationalTeams = nationalTeams
       const u21Players = generateAllU21Players(this.u21Teams, this.currentDate)
       const u20Players = generateAllU20Players(this.u20Teams, this.currentDate)
@@ -1349,8 +1703,9 @@ export const useGameStore = defineStore('game', {
       const arProyeccionPlayers = generateAllCbfU20Players(this.argentinaProyeccionTeams, this.currentDate)
       const primavera1Players = generateAllPrimavera1Players(this.primavera1Teams, this.currentDate)
       const germanU19Players = generateAllGermanU19Players(this.germanU19Teams, this.currentDate)
+      const frenchU19Players = generateAllFrenchU19Players(this.frenchU19Teams, this.currentDate)
       const u18Players = generateAllU18Players(this.u18Teams, this.currentDate)
-      this.players = [...players, ...u21Players, ...u20Players, ...cbfU20Players, ...arProyeccionPlayers, ...primavera1Players, ...germanU19Players, ...u18Players]
+      this.players = [...players, ...u21Players, ...u20Players, ...cbfU20Players, ...arProyeccionPlayers, ...primavera1Players, ...germanU19Players, ...frenchU19Players, ...u18Players]
       this.argentinaZoneMap = { ...ARGENTINA_ZONE_MAP }
       this.argentinaPromedios = createInitialArgentinaPromedios(this.clubs)
       this.lastArgentinaWinners = undefined
@@ -1397,6 +1752,7 @@ export const useGameStore = defineStore('game', {
       this.setPieces = { captainId: null, penaltyId: null, freeKickId: null }
       this.syncClubWageCaps()
       this.syncJapaneseClubBudgets()
+      this.syncKoreanClubBudgets()
       this.syncEuropeanClubBudgets()
 
       this.manager = {
@@ -1494,6 +1850,27 @@ export const useGameStore = defineStore('game', {
       )
       const deLeagueFixtures = generateGermanLeagueFixtures(this.clubs, this.seasonYear)
       const { state: deU19State, fixtures: deU19Fixtures } = initializeGermanU19(this.germanU19Teams)
+      const { cups: frCupsState, fixtures: frCupFixtures } = initializeFrenchCups(
+        this.clubs,
+        this.lastFrenchWinners
+      )
+      const frLeagueFixtures = generateFrenchLeagueFixtures(this.clubs, this.seasonYear)
+      const { state: frU19State, fixtures: frU19Fixtures } = initializeFrenchU19Groups(this.frenchU19Teams)
+      const { cups: nlCupsState, fixtures: nlCupFixtures } = generateDutchCups(
+        this.clubs,
+        this.lastDutchWinners?.eredivisieChampionId ?? undefined,
+        this.lastDutchWinners?.knvbBekerChampionId ?? undefined,
+        this.lastDutchWinners?.eredivisieRunnerUpId ?? undefined
+      )
+      const nlLeagueFixtures = generateDutchLeagueFixtures(this.clubs, this.seasonYear)
+      const { state: nlO21State, fixtures: nlO21Fixtures } = generateDutchO21Season(this.dutchO21Teams)
+      const { cups: krCupsState, fixtures: krCupFixtures } = generateKoreanCups(
+        this.clubs,
+        this.lastKoreanWinners?.k1ChampionId ?? undefined,
+        this.lastKoreanWinners?.koreaCupChampionId ?? undefined,
+        this.lastKoreanWinners?.k1RunnerUpId ?? undefined
+      )
+      const krLeagueFixtures = generateKoreanLeagueFixtures(this.clubs, this.seasonYear)
       const { cups: saCupsState, fixtures: saCupFixtures } = initializeSaudiCups(
         this.clubs,
         this.lastSaudiWinners
@@ -1543,6 +1920,14 @@ export const useGameStore = defineStore('game', {
         ...deLeagueFixtures,
         ...deCupFixtures,
         ...deU19Fixtures,
+        ...frLeagueFixtures,
+        ...frCupFixtures,
+        ...frU19Fixtures,
+        ...nlLeagueFixtures,
+        ...nlCupFixtures,
+        ...nlO21Fixtures,
+        ...krLeagueFixtures,
+        ...krCupFixtures,
         ...saLeagueFixtures,
         ...saCupFixtures,
         ...maLeagueFixtures,
@@ -1553,6 +1938,10 @@ export const useGameStore = defineStore('game', {
         ...cbfU20Fixtures,
         ...u18Fixtures,
       ]
+      enforceMin3DayMatchSpacing(this.fixtures, this.seasonYear)
+      this.fixtures.sort((a, b) =>
+        this.getFixtureExactDate(a).localeCompare(this.getFixtureExactDate(b))
+      )
       this.cup = cupState
       this.englishCups = enCupsState
       this.japaneseCups = jpCupsState
@@ -1562,6 +1951,19 @@ export const useGameStore = defineStore('game', {
       this.germanCups = deCupsState
       this.germanU19 = deU19State
       this.germanPlayoffs = { created: false }
+      this.frenchCups = frCupsState
+      this.frenchU19 = frU19State
+      this.frenchPlayoffs = {
+        ligue2PrelimCreated: false,
+        ligue2FinalCreated: false,
+        barrage12Created: false,
+        barrage23Created: false,
+      }
+      this.dutchCups = nlCupsState
+      this.dutchO21 = nlO21State
+      this.dutchPlayoffs = createInitialDutchPlayoffState()
+      this.koreanCups = krCupsState
+      this.koreanPlayoffs = createInitialKoreanPlayoffState()
       this.saudiCups = saCupsState
       this.saudiPlayoffs = { created: false }
       this.moroccoCups = maCupsState
@@ -1571,7 +1973,29 @@ export const useGameStore = defineStore('game', {
       this.conmebolDevMarketValueCalibrated = true
       this.wageScaleV2Calibrated = true
       this.jleagueMarketValueV2Calibrated = true
+      this.kleagueMarketValueV2Calibrated = true
+      this.kleagueMarketValueV3Calibrated = true
+      this.kleagueOvrRebalancedV1 = true
+      this.kleagueFacilitiesV1Rebalanced = true
       this.europeanMarketValueV2Calibrated = true
+      this.logosSyncedV2 = true
+      this.uniquePlayerNamesV1Migrated = true
+      this.nedAcademyNationalityV1Fixed = true
+      this.dedupePlayerAchievementsV1 = true
+      this.dedupeClubTrophiesV1 = true
+      this.backfillAwardArchivesV1 = true
+      this.fixMatchSpacingMin3DaysV1 = true
+      this.fixAllLeaguesMatchSpacingMin3DaysV1 = true
+      this.fixAllLeaguesMatchSpacingMin3DaysV2 = true
+      this.resolveLeagueCupOverlapV3 = true
+      this.backfillIntlTournamentAwardsV1 = true
+      this.fixIntlMatchSpacingMin3DaysV1 = true
+      this.fixIntlAwardEligibilityV2 = true
+      this.fixKLeagueLogosV1 = true
+      this.refreshJobCenterAllCountriesV1 = true
+      this.backfillIntlTeamTrophiesV1 = true
+      this.backfillAllIntlTeamTrophiesV2 = true
+      this.recordedTrophyKeys = []
       this.argentinaCups = arCupsState
       this.argentinaPlayoffs = createInitialArgentinaPlayoffBracket()
       this.argentinaProyeccion = createInitialArgentinaProyeccionState()
@@ -1739,6 +2163,41 @@ export const useGameStore = defineStore('game', {
         de_u19_c: createInitialStandings(deU19State.groups[2]?.clubIds ?? []),
         de_u19_d: createInitialStandings(deU19State.groups[3]?.clubIds ?? []),
         de_u19_ko: {},
+        fr_ligue_1: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_ligue_1').map((c) => c.id)),
+        fr_ligue_2: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_ligue_2').map((c) => c.id)),
+        fr_ligue_3: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_ligue_3').map((c) => c.id)),
+        fr_national_1_a: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup A').map((c) => c.id)),
+        fr_national_1_b: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup B').map((c) => c.id)),
+        fr_national_1_c: createInitialStandings(this.clubs.filter((c) => c.league === 'fr_national_1' && c.group === 'Grup C').map((c) => c.id)),
+        fr_ligue_2_playoff: {},
+        fr_barrage_1_2: {},
+        fr_barrage_2_3: {},
+        fr_coupe_de_france: {},
+        fr_trophee_des_champions: {},
+        fr_u19_a: createInitialStandings(frU19State.groups[0]?.clubIds ?? []),
+        fr_u19_b: createInitialStandings(frU19State.groups[1]?.clubIds ?? []),
+        fr_u19_c: createInitialStandings(frU19State.groups[2]?.clubIds ?? []),
+        fr_u19_d: createInitialStandings(frU19State.groups[3]?.clubIds ?? []),
+        fr_u19_ko: {},
+        nl_eredivisie: createInitialStandings(this.clubs.filter((c) => c.league === 'nl_eredivisie').map((c) => c.id)),
+        nl_eerste_divisie: createInitialStandings(this.clubs.filter((c) => c.league === 'nl_eerste_divisie').map((c) => c.id)),
+        nl_tweede_divisie: createInitialStandings(this.clubs.filter((c) => c.league === 'nl_tweede_divisie').map((c) => c.id)),
+        nl_na_competitie: {},
+        nl_jong_playoff: {},
+        nl_knvb_beker: {},
+        nl_johan_cruyff_shield: {},
+        nl_o21_fall: createInitialStandings(this.dutchO21Teams.map((c) => c.id)),
+        nl_o21_spring: createInitialStandings(this.dutchO21Teams.map((c) => c.id)),
+        nl_o21_final: {},
+        kr_k_league_1: createInitialStandings(this.clubs.filter((c) => c.league === 'kr_k_league_1').map((c) => c.id)),
+        kr_k_league_1_final_a: {},
+        kr_k_league_1_final_b: {},
+        kr_k_league_2: createInitialStandings(this.clubs.filter((c) => c.league === 'kr_k_league_2').map((c) => c.id)),
+        kr_k3_league: createInitialStandings(this.clubs.filter((c) => c.league === 'kr_k3_league').map((c) => c.id)),
+        kr_k4_league: createInitialStandings(this.clubs.filter((c) => c.league === 'kr_k4_league').map((c) => c.id)),
+        kr_playoff: {},
+        kr_korea_cup: {},
+        kr_super_cup: {},
         sa_pro_league: createInitialStandings(this.clubs.filter((c) => c.league === 'sa_pro_league').map((c) => c.id)),
         sa_first_division: createInitialStandings(this.clubs.filter((c) => c.league === 'sa_first_division').map((c) => c.id)),
         sa_first_division_playoff: {},
@@ -1809,6 +2268,18 @@ export const useGameStore = defineStore('game', {
           lastGermanWinners: this.lastGermanWinners,
           germanPlayoffs: this.germanPlayoffs,
           germanU19: this.germanU19,
+          frenchCups: this.frenchCups,
+          lastFrenchWinners: this.lastFrenchWinners,
+          frenchPlayoffs: this.frenchPlayoffs,
+          frenchU19: this.frenchU19,
+          frenchN1ReserveClubs: this.frenchN1ReserveClubs,
+          dutchCups: this.dutchCups,
+          dutchPlayoffs: this.dutchPlayoffs,
+          dutchO21: this.dutchO21,
+          lastDutchWinners: this.lastDutchWinners,
+          koreanCups: this.koreanCups,
+          koreanPlayoffs: this.koreanPlayoffs,
+          lastKoreanWinners: this.lastKoreanWinners,
           saudiCups: this.saudiCups,
           lastSaudiWinners: this.lastSaudiWinners,
           saudiPlayoffs: this.saudiPlayoffs,
@@ -1819,7 +2290,29 @@ export const useGameStore = defineStore('game', {
           conmebolDevMarketValueCalibrated: this.conmebolDevMarketValueCalibrated,
           wageScaleV2Calibrated: this.wageScaleV2Calibrated,
           jleagueMarketValueV2Calibrated: this.jleagueMarketValueV2Calibrated,
+          kleagueMarketValueV2Calibrated: this.kleagueMarketValueV2Calibrated,
+          kleagueMarketValueV3Calibrated: this.kleagueMarketValueV3Calibrated,
+          kleagueOvrRebalancedV1: this.kleagueOvrRebalancedV1,
+          kleagueFacilitiesV1Rebalanced: this.kleagueFacilitiesV1Rebalanced,
           europeanMarketValueV2Calibrated: this.europeanMarketValueV2Calibrated,
+          logosSyncedV2: this.logosSyncedV2,
+          uniquePlayerNamesV1Migrated: this.uniquePlayerNamesV1Migrated,
+          nedAcademyNationalityV1Fixed: this.nedAcademyNationalityV1Fixed,
+          dedupePlayerAchievementsV1: this.dedupePlayerAchievementsV1,
+          dedupeClubTrophiesV1: this.dedupeClubTrophiesV1,
+          backfillAwardArchivesV1: this.backfillAwardArchivesV1,
+          fixMatchSpacingMin3DaysV1: this.fixMatchSpacingMin3DaysV1,
+          fixAllLeaguesMatchSpacingMin3DaysV1: this.fixAllLeaguesMatchSpacingMin3DaysV1,
+          fixAllLeaguesMatchSpacingMin3DaysV2: this.fixAllLeaguesMatchSpacingMin3DaysV2,
+          resolveLeagueCupOverlapV3: this.resolveLeagueCupOverlapV3,
+          backfillIntlTournamentAwardsV1: this.backfillIntlTournamentAwardsV1,
+          fixIntlMatchSpacingMin3DaysV1: this.fixIntlMatchSpacingMin3DaysV1,
+          fixIntlAwardEligibilityV2: this.fixIntlAwardEligibilityV2,
+          fixKLeagueLogosV1: this.fixKLeagueLogosV1,
+          refreshJobCenterAllCountriesV1: this.refreshJobCenterAllCountriesV1,
+          backfillIntlTeamTrophiesV1: this.backfillIntlTeamTrophiesV1,
+          backfillAllIntlTeamTrophiesV2: this.backfillAllIntlTeamTrophiesV2,
+          recordedTrophyKeys: this.recordedTrophyKeys,
           argentinaCups: this.argentinaCups,
           argentinaPlayoffs: this.argentinaPlayoffs,
           argentinaProyeccion: this.argentinaProyeccion,
@@ -2576,6 +3069,294 @@ export const useGameStore = defineStore('game', {
           this.europeanMarketValueV2Calibrated = true
           this.saveGame()
         }
+        // Idempotent migration: hydrate French clubs, cups, playoffs & National U19
+        const existingFrIds = new Set(this.clubs.map((c) => c.id))
+        const missingFrClubs = FRENCH_CLUBS.filter((c) => !existingFrIds.has(c.id)).map((c) => {
+          const clone = deepClone(c)
+          clone.logoUrl = getClubLogoUrl(clone.id, clone.parentClubId)
+          return clone
+        })
+        if (!Array.isArray(this.frenchN1ReserveClubs) || this.frenchN1ReserveClubs.length === 0) {
+          this.frenchN1ReserveClubs = FRENCH_N1_RESERVE_POOL.map((c) => {
+            const clone = deepClone(c)
+            clone.logoUrl = getClubLogoUrl(clone.id, clone.parentClubId)
+            return clone
+          })
+        }
+        if (missingFrClubs.length > 0) {
+          this.clubs.push(...missingFrClubs)
+          const frPlayers = generateInitialPlayers([...missingFrClubs, ...this.frenchN1ReserveClubs])
+          this.players.push(...frPlayers)
+          this.syncEuropeanClubBudgets()
+        }
+        for (const c of this.clubs) {
+          if (FRENCH_U19_PARENT_IDS.has(c.id)) {
+            c.hasU19Team = true
+            c.u19TeamId = `${c.id}-u19`
+          }
+        }
+        const frU19PlayersToAdd: Player[] = []
+        for (const u19Team of this.frenchU19Teams) {
+          if (!this.players.some((p) => p.clubId === u19Team.id)) {
+            frU19PlayersToAdd.push(...generateAllFrenchU19Players([u19Team], this.currentDate || `${this.seasonYear}-07-18`))
+          }
+        }
+        if (frU19PlayersToAdd.length > 0) {
+          this.players.push(...frU19PlayersToAdd)
+        }
+        if (!this.frenchU19 || !Array.isArray(this.frenchU19.groups) || this.frenchU19.groups.length === 0 || !this.fixtures.some((f) => f.competition === 'fr_u19_a')) {
+          const { state: frU19State, fixtures: frU19Fixtures } = initializeFrenchU19Groups(this.frenchU19Teams)
+          this.frenchU19 = frU19State
+          this.fixtures.push(...frU19Fixtures)
+        }
+        if (!this.frenchCups || this.frenchCups.coupeDeFrance.ties.length === 0) {
+          const { cups: frCupsState, fixtures: frCupFixtures } = initializeFrenchCups(this.clubs, this.lastFrenchWinners)
+          this.frenchCups = frCupsState
+          this.fixtures.push(...frCupFixtures)
+        }
+        if (!this.frenchPlayoffs) {
+          this.frenchPlayoffs = {
+            ligue2PrelimCreated: false,
+            ligue2FinalCreated: false,
+            barrage12Created: false,
+            barrage23Created: false,
+          }
+        }
+        if (!this.fixtures.some((f) => f.competition === 'fr_ligue_1')) {
+          this.fixtures.push(...generateFrenchLeagueFixtures(this.clubs, this.seasonYear))
+        }
+        for (const frKey of ['fr_ligue_1', 'fr_ligue_2', 'fr_ligue_3'] as const) {
+          if (!this.standings[frKey] || Object.keys(this.standings[frKey]).length === 0) {
+            this.standings[frKey] = createInitialStandings(this.clubs.filter((c) => c.league === frKey).map((c) => c.id))
+          }
+        }
+        for (const [comp, grp] of [['fr_national_1_a', 'Grup A'], ['fr_national_1_b', 'Grup B'], ['fr_national_1_c', 'Grup C']] as const) {
+          if (!this.standings[comp] || Object.keys(this.standings[comp]).length === 0) {
+            this.standings[comp] = createInitialStandings(this.clubs.filter((c) => c.league === 'fr_national_1' && c.group === grp).map((c) => c.id))
+          }
+        }
+        for (const [idx, gKey] of (['fr_u19_a', 'fr_u19_b', 'fr_u19_c', 'fr_u19_d'] as const).entries()) {
+          if (!this.standings[gKey] || Object.keys(this.standings[gKey]).length === 0) {
+            this.standings[gKey] = createInitialStandings(this.frenchU19?.groups[idx]?.clubIds ?? [])
+          }
+        }
+        for (const frExtra of ['fr_ligue_2_playoff', 'fr_barrage_1_2', 'fr_barrage_2_3', 'fr_coupe_de_france', 'fr_trophee_des_champions', 'fr_u19_ko'] as const) {
+          if (!this.standings[frExtra]) this.standings[frExtra] = {}
+        }
+        // Idempotent migration: hydrate Netherlands clubs, cups, playoffs & O21 Divisie 1
+        const existingNlIds = new Set(this.clubs.map((c) => c.id))
+        const missingNlClubs = DUTCH_CLUBS.filter((c) => !existingNlIds.has(c.id)).map((c) => {
+          const clone = deepClone(c)
+          clone.logoUrl = getClubLogoUrl(clone.id, clone.parentClubId)
+          return clone
+        })
+        if (missingNlClubs.length > 0) {
+          this.clubs.push(...missingNlClubs)
+          this.players.push(...generateInitialPlayers(missingNlClubs))
+          this.syncEuropeanClubBudgets()
+        }
+        const nlO21ToAdd = this.dutchO21Teams.filter((t) => !this.players.some((p) => p.clubId === t.id))
+        if (nlO21ToAdd.length > 0) {
+          this.players.push(...generateInitialPlayers(nlO21ToAdd))
+        }
+        if (!this.dutchCups || !this.dutchCups.knvbBeker || this.dutchCups.knvbBeker.ties.length === 0) {
+          const { cups: nlCupsState, fixtures: nlCupFixtures } = generateDutchCups(
+            this.clubs,
+            this.lastDutchWinners?.eredivisieChampionId ?? undefined,
+            this.lastDutchWinners?.knvbBekerChampionId ?? undefined,
+            this.lastDutchWinners?.eredivisieRunnerUpId ?? undefined
+          )
+          this.dutchCups = nlCupsState
+          this.fixtures.push(...nlCupFixtures)
+        }
+        if (!this.dutchPlayoffs) {
+          this.dutchPlayoffs = createInitialDutchPlayoffState()
+        }
+        if (!this.dutchO21 || !this.fixtures.some((f) => f.competition === 'nl_o21_fall')) {
+          const { state: nlO21State, fixtures: nlO21Fixtures } = generateDutchO21Season(this.dutchO21Teams)
+          this.dutchO21 = nlO21State
+          this.fixtures.push(...nlO21Fixtures)
+        }
+        if (!this.fixtures.some((f) => f.competition === 'nl_eredivisie')) {
+          this.fixtures.push(...generateDutchLeagueFixtures(this.clubs, this.seasonYear))
+        }
+        for (const nlKey of ['nl_eredivisie', 'nl_eerste_divisie', 'nl_tweede_divisie'] as const) {
+          if (!this.standings[nlKey] || Object.keys(this.standings[nlKey]).length === 0) {
+            this.standings[nlKey] = createInitialStandings(this.clubs.filter((c) => c.league === nlKey).map((c) => c.id))
+          }
+        }
+        for (const nlO21Key of ['nl_o21_fall', 'nl_o21_spring'] as const) {
+          if (!this.standings[nlO21Key] || Object.keys(this.standings[nlO21Key]).length === 0) {
+            this.standings[nlO21Key] = createInitialStandings(this.dutchO21Teams.map((c) => c.id))
+          }
+        }
+        for (const nlExtra of ['nl_na_competitie', 'nl_jong_playoff', 'nl_knvb_beker', 'nl_johan_cruyff_shield', 'nl_o21_final'] as const) {
+          if (!this.standings[nlExtra]) this.standings[nlExtra] = {}
+        }
+        // Idempotent migration: hydrate South Korea clubs, cups & playoffs
+        const existingKrIds = new Set(this.clubs.map((c) => c.id))
+        const missingKrClubs = KOREAN_CLUBS.filter((c) => !existingKrIds.has(c.id)).map((c) => {
+          const clone = deepClone(c)
+          clone.logoUrl = getClubLogoUrl(clone.id, clone.parentClubId)
+          return clone
+        })
+        if (missingKrClubs.length > 0) {
+          this.clubs.push(...missingKrClubs)
+          this.players.push(...generateInitialPlayers(missingKrClubs))
+        }
+        if (!this.koreanCups || !this.koreanCups.koreaCup || this.koreanCups.koreaCup.ties.length === 0) {
+          const { cups: krCupsState, fixtures: krCupFixtures } = generateKoreanCups(
+            this.clubs,
+            this.lastKoreanWinners?.k1ChampionId ?? undefined,
+            this.lastKoreanWinners?.koreaCupChampionId ?? undefined,
+            this.lastKoreanWinners?.k1RunnerUpId ?? undefined
+          )
+          this.koreanCups = krCupsState
+          this.fixtures.push(...krCupFixtures)
+        }
+        if (!this.koreanPlayoffs) {
+          this.koreanPlayoffs = createInitialKoreanPlayoffState()
+        }
+        if (!this.fixtures.some((f) => f.competition === 'kr_k_league_1')) {
+          this.fixtures.push(...generateKoreanLeagueFixtures(this.clubs, this.seasonYear))
+        }
+        for (const krKey of ['kr_k_league_1', 'kr_k_league_2', 'kr_k3_league', 'kr_k4_league'] as const) {
+          if (!this.standings[krKey] || Object.keys(this.standings[krKey]).length === 0) {
+            this.standings[krKey] = createInitialStandings(this.clubs.filter((c) => c.league === krKey).map((c) => c.id))
+          }
+        }
+        for (const krExtra of ['kr_k_league_1_final_a', 'kr_k_league_1_final_b', 'kr_playoff', 'kr_korea_cup', 'kr_super_cup'] as const) {
+          if (!this.standings[krExtra]) this.standings[krExtra] = {}
+        }
+        if (!this.kleagueMarketValueV3Calibrated) {
+          const krClubMap = new Map(
+            this.allManageableClubs
+              .filter((c) => c.league.startsWith('kr_'))
+              .map((c) => [c.id, c])
+          )
+          for (const p of this.players) {
+            const pClub = p.clubId ? krClubMap.get(p.clubId) : undefined
+            if (!pClub) continue
+            const krLeague = pClub.league as KoreaLeagueTier
+            const newVal = computeKoreaAnchorValue(p, krLeague)
+            if (newVal !== p.marketValueIdr) {
+              p.previousMarketValueIdr = p.marketValueIdr
+              p.marketValueIdr = newVal
+              p.marketValueHistory.push({
+                date: this.currentDate,
+                periodLabel: `Kalibrasi Nilai Pasar K League ${this.seasonLabel}`,
+                valueIdr: newVal,
+                clubName: pClub.name,
+                age: p.age,
+              })
+              if (p.marketValueHistory.length > 16) {
+                p.marketValueHistory.shift()
+              }
+              p.releaseClauseIdr = Math.max(
+                100_000_000,
+                Math.round((newVal * 1.45) / 25_000_000) * 25_000_000
+              )
+            }
+            if (!p.isAcademy && p.contractType !== 'academy' && p.contractType !== 'uncontracted') {
+              p.wageWeeklyIdr = calculateWeeklyWageFromMarketValue(p.marketValueIdr, {
+                age: p.age,
+                clubReputation: pClub.reputation,
+                isReserveTeam: pClub.isReserveTeam,
+              })
+            }
+          }
+          this.syncKoreanClubBudgets()
+          this.kleagueMarketValueV2Calibrated = true
+          this.kleagueMarketValueV3Calibrated = true
+          this.saveGame()
+        }
+        if (!this.kleagueOvrRebalancedV1) {
+          const krClubMap = new Map(
+            this.allManageableClubs
+              .filter((c) => c.league.startsWith('kr_'))
+              .map((c) => [c.id, c])
+          )
+          let changed = false
+          for (const p of this.players) {
+            const pClub = p.clubId ? krClubMap.get(p.clubId) : undefined
+            if (!pClub || p.isAcademy) continue
+            const krLeague = pClub.league as KoreaLeagueTier
+            const drop =
+              krLeague === 'kr_k_league_1'
+                ? 5
+                : krLeague === 'kr_k_league_2'
+                  ? 4
+                  : 3
+            const [minOvr, maxOvr] =
+              krLeague === 'kr_k_league_1'
+                ? [55, 76]
+                : krLeague === 'kr_k_league_2'
+                  ? [53, 70]
+                  : krLeague === 'kr_k3_league'
+                    ? [48, 61]
+                    : [44, 56]
+            const targetOvr = Math.min(maxOvr, Math.max(minOvr, p.overall - drop))
+            const delta = targetOvr - p.overall
+            if (delta !== 0) {
+              for (const k of Object.keys(p.attributes)) {
+                p.attributes[k] = Math.min(95, Math.max(25, (p.attributes[k] ?? 50) + delta))
+              }
+              if (p.baselineAttributes) {
+                for (const k of Object.keys(p.baselineAttributes)) {
+                  p.baselineAttributes[k] = Math.min(95, Math.max(25, (p.baselineAttributes[k] ?? 50) + delta))
+                }
+              }
+              p.overall = targetOvr
+              p.potential = Math.max(p.potential, p.overall)
+              const newVal = computeKoreaAnchorValue(p, krLeague)
+              if (newVal !== p.marketValueIdr) {
+                p.previousMarketValueIdr = p.marketValueIdr
+                p.marketValueIdr = newVal
+                p.marketValueHistory.push({
+                  date: this.currentDate,
+                  periodLabel: `Penyeimbangan OVR K League ${this.seasonLabel}`,
+                  valueIdr: newVal,
+                  clubName: pClub.name,
+                  age: p.age,
+                })
+                if (p.marketValueHistory.length > 16) {
+                  p.marketValueHistory.shift()
+                }
+                p.releaseClauseIdr = Math.max(
+                  100_000_000,
+                  Math.round((newVal * 1.45) / 25_000_000) * 25_000_000
+                )
+              }
+              if (p.contractType !== 'academy' && p.contractType !== 'uncontracted') {
+                p.wageWeeklyIdr = calculateWeeklyWageFromMarketValue(p.marketValueIdr, {
+                  age: p.age,
+                  clubReputation: pClub.reputation,
+                  isReserveTeam: pClub.isReserveTeam,
+                })
+              }
+              changed = true
+            }
+          }
+          if (changed) {
+            this.syncKoreanClubBudgets()
+          }
+          this.kleagueOvrRebalancedV1 = true
+          this.saveGame()
+        }
+        if (!this.kleagueFacilitiesV1Rebalanced) {
+          for (const c of this.clubs) {
+            if (!c.league.startsWith('kr_')) continue
+            const { trainingFacilities, youthAcademy } = getKoreanClubFacilities(
+              c.league,
+              c.reputation,
+              Boolean(c.isReserveTeam)
+            )
+            c.trainingFacilities = trainingFacilities
+            c.youthAcademy = youthAcademy
+          }
+          this.kleagueFacilitiesV1Rebalanced = true
+          this.saveGame()
+        }
         // Idempotent migration: hydrate Argentina clubs, cups, playoffs, promedios & Proyección
         const existingArIds = new Set(this.clubs.map((c) => c.id))
         const missingArClubs = ARGENTINA_CLUBS.filter((c) => !existingArIds.has(c.id)).map((c) => {
@@ -2938,6 +3719,306 @@ export const useGameStore = defineStore('game', {
                 ? activeBill + Math.round(c.wageBudgetWeeklyIdr * 0.25)
                 : c.wageBudgetWeeklyIdr
           }
+        }
+        if (!Array.isArray(this.recordedTrophyKeys)) {
+          this.recordedTrophyKeys = []
+        }
+        if (this.recordedTrophyKeys.length === 0) {
+          const hydratedKeys = new Set<string>()
+          for (const c of this.clubs) {
+            for (const t of c.trophies ?? []) {
+              const slug = t.competitionName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+              for (const s of t.seasons ?? []) {
+                hydratedKeys.add(`${slug}:${s}:${c.id}`)
+              }
+            }
+          }
+          this.recordedTrophyKeys = [...hydratedKeys]
+        }
+        if (!this.dedupeClubTrophiesV1 || !this.dedupePlayerAchievementsV1) {
+          let cleanedSomething = false
+          if (!this.dedupeClubTrophiesV1) {
+            for (const c of this.clubs) {
+              if (!Array.isArray(c.trophies) || c.trophies.length === 0) continue
+              const byNormTitle = new Map<string, ClubTrophy>()
+              const dedupedTrophies: ClubTrophy[] = []
+              for (const t of c.trophies) {
+                const normTitle = normalizeTrophyTitle(t.competitionName)
+                const existing = byNormTitle.get(normTitle)
+                const uniqueSeasons: string[] = []
+                for (const s of t.seasons ?? []) {
+                  if (!uniqueSeasons.includes(s)) uniqueSeasons.push(s)
+                }
+                if (existing) {
+                  for (const s of uniqueSeasons) {
+                    if (!existing.seasons.includes(s)) existing.seasons.push(s)
+                  }
+                  existing.count = existing.seasons.length
+                  cleanedSomething = true
+                } else {
+                  if (uniqueSeasons.length !== (t.seasons?.length ?? 0) || t.count !== uniqueSeasons.length) {
+                    cleanedSomething = true
+                  }
+                  const normalizedEntry: ClubTrophy = {
+                    ...t,
+                    seasons: uniqueSeasons,
+                    count: uniqueSeasons.length || t.count,
+                  }
+                  byNormTitle.set(normTitle, normalizedEntry)
+                  dedupedTrophies.push(normalizedEntry)
+                }
+              }
+              c.trophies = dedupedTrophies
+            }
+            this.dedupeClubTrophiesV1 = true
+          }
+          if (!this.dedupePlayerAchievementsV1) {
+            for (const p of this.players) {
+              if (!Array.isArray(p.achievements) || p.achievements.length === 0) continue
+              const seenTrophyKeys = new Set<string>()
+              const deduped: typeof p.achievements = []
+              for (const a of p.achievements) {
+                const isClubTrophy = a.category === 'Klub' || a.kind === 'trophy'
+                if (!isClubTrophy) {
+                  deduped.push(a)
+                  continue
+                }
+                const idKey = buildTrophyDedupKey(a.title, a.clubId || a.clubName, a.season)
+                const nameKey = a.clubName ? buildTrophyDedupKey(a.title, a.clubName, a.season) : idKey
+                if (seenTrophyKeys.has(idKey) || seenTrophyKeys.has(nameKey)) {
+                  cleanedSomething = true
+                  continue
+                }
+                seenTrophyKeys.add(idKey)
+                seenTrophyKeys.add(nameKey)
+                deduped.push(a)
+              }
+              if (deduped.length !== p.achievements.length) {
+                p.achievements = deduped
+              }
+            }
+            this.dedupePlayerAchievementsV1 = true
+          }
+          if (cleanedSomething) {
+            this.saveGame()
+          }
+        }
+        if (!this.backfillAwardArchivesV1) {
+          const seasonsToCheck = Array.from(
+            new Set([
+              ...this.seasonHistory.map((s) => s.season),
+              ...this.seasonAwards.map((a) => a.season),
+            ])
+          ).filter(Boolean)
+          if (seasonsToCheck.length > 0) {
+            const addedCount = this.backfillMissingEightCountryAwards(seasonsToCheck)
+            if (addedCount > 0) {
+              this.saveGame()
+            }
+          }
+          this.backfillAwardArchivesV1 = true
+          this.saveGame()
+        }
+        if (
+          !this.fixMatchSpacingMin3DaysV1 ||
+          !this.fixAllLeaguesMatchSpacingMin3DaysV1 ||
+          !this.fixAllLeaguesMatchSpacingMin3DaysV2 ||
+          !this.resolveLeagueCupOverlapV3
+        ) {
+          this.rescheduleConflictingLeagueMatches()
+          this.fixMatchSpacingMin3DaysV1 = true
+          this.fixAllLeaguesMatchSpacingMin3DaysV1 = true
+          this.fixAllLeaguesMatchSpacingMin3DaysV2 = true
+          this.resolveLeagueCupOverlapV3 = true
+          this.saveGame()
+        }
+        if (!this.backfillIntlTournamentAwardsV1) {
+          if (this.internationalSystem) {
+            const clubLookup = new Map(this.clubs.map((c) => [c.id, { id: c.id, name: c.name }]))
+            // Clean any erroneous U-23/Young Player awards on U-20 / U-17 tournaments
+            for (const p of this.players) {
+              if (!Array.isArray(p.achievements) || p.achievements.length === 0) continue
+              p.achievements = p.achievements.filter(
+                (a) =>
+                  !(
+                    (a.id.includes('u20_world_cup') || a.id.includes('u17_world_cup') || /U-20|U-17/i.test(a.title)) &&
+                    /U-23|Muda Terbaik/i.test(a.title)
+                  )
+              )
+            }
+            for (const t of this.internationalSystem.tournaments) {
+              if (t.knockoutRound === 'completed' && t.championTeamId) {
+                const hist = this.internationalSystem.championsHistory.find((h) => h.tournamentId === t.id)
+                const label = hist?.season ?? `${this.seasonLabel} (Siklus ${this.internationalSystem.cycleYear})`
+                computeAndStoreIntlTournamentAwards(
+                  t,
+                  this.internationalSystem,
+                  this.nationalTeams,
+                  this.players,
+                  clubLookup,
+                  label
+                )
+              }
+            }
+          }
+          this.backfillIntlTournamentAwardsV1 = true
+          this.saveGame()
+        }
+        if (!this.fixIntlMatchSpacingMin3DaysV1) {
+          enforceIntlMin3DayMatchSpacing(this.internationalSystem, this.seasonYear)
+          this.fixIntlMatchSpacingMin3DaysV1 = true
+          this.saveGame()
+        }
+        if (!this.fixIntlAwardEligibilityV2) {
+          if (this.internationalSystem) {
+            const clubLookup = new Map(this.clubs.map((c) => [c.id, { id: c.id, name: c.name }]))
+            const completed = this.internationalSystem.tournaments.filter(
+              (t) => t.knockoutRound === 'completed' && Boolean(t.championTeamId)
+            )
+            const completedPrefixes = completed.map((t) => `${t.id.toLowerCase()}:`)
+            if (completedPrefixes.length > 0) {
+              for (const p of this.players) {
+                if (!Array.isArray(p.achievements) || p.achievements.length === 0) continue
+                p.achievements = p.achievements.filter(
+                  (a) => !completedPrefixes.some((pref) => a.id.startsWith(pref))
+                )
+              }
+            }
+            for (const t of completed) {
+              const hist = this.internationalSystem.championsHistory.find((h) => h.tournamentId === t.id)
+              const label = hist?.season ?? `${this.seasonLabel} (Siklus ${this.internationalSystem.cycleYear})`
+              computeAndStoreIntlTournamentAwards(
+                t,
+                this.internationalSystem,
+                this.nationalTeams,
+                this.players,
+                clubLookup,
+                label,
+                true
+              )
+            }
+          }
+          this.fixIntlAwardEligibilityV2 = true
+          this.saveGame()
+        }
+        if (!this.backfillIntlTeamTrophiesV1 || !this.backfillAllIntlTeamTrophiesV2) {
+          if (this.internationalSystem) {
+            for (const t of this.internationalSystem.tournaments) {
+              if (t.knockoutRound === 'completed' && t.championTeamId) {
+                const hist = this.internationalSystem.championsHistory.find(
+                  (h) => h.tournamentId === t.id
+                )
+                const label =
+                  hist?.season ??
+                  `${this.seasonLabel} (Siklus ${this.internationalSystem.cycleYear})`
+                awardIntlTournamentChampionTrophies(
+                  t,
+                  this.nationalTeams,
+                  this.players,
+                  label,
+                  this.internationalSystem.tournamentAwards
+                )
+              }
+            }
+          }
+          dedupeIntlTeamTrophies(this.players)
+          this.backfillIntlTeamTrophiesV1 = true
+          this.backfillAllIntlTeamTrophiesV2 = true
+          this.saveGame()
+        }
+        if (this.syncCompletedCupAndSuperCupTrophies()) {
+          this.saveGame()
+        }
+        resetUsedPlayerNames(this.players.map((p) => p.name))
+        if (!this.uniquePlayerNamesV1Migrated) {
+          const byName = new Map<string, Player[]>()
+          for (const p of this.players) {
+            const norm = normalizePlayerFullName(p.name)
+            const list = byName.get(norm)
+            if (list) list.push(p)
+            else byName.set(norm, [p])
+          }
+          const clubRepMap = new Map(this.clubs.map((c) => [c.id, c.reputation]))
+          for (const [, list] of byName) {
+            if (list.length <= 1) continue
+            list.sort((a, b) => {
+              if (b.overall !== a.overall) return b.overall - a.overall
+              return (clubRepMap.get(b.clubId ?? '') ?? 0) - (clubRepMap.get(a.clubId ?? '') ?? 0)
+            })
+            for (let i = 1; i < list.length; i++) {
+              const dup = list[i]!
+              dup.name = generatePlayerNameByNationality(dup.nationality)
+            }
+          }
+          this.uniquePlayerNamesV1Migrated = true
+          this.saveGame()
+        }
+        if (!this.nedAcademyNationalityV1Fixed) {
+          const nlClubIds = new Set(this.clubs.filter((c) => c.league.startsWith('nl_')).map((c) => c.id))
+          const diasporaKeptByClub = new Set<string>()
+          let nedFixed = false
+          for (const p of this.players) {
+            if (!p.isAcademy || !p.clubId || !nlClubIds.has(p.clubId)) continue
+            if (p.nationality === 'Indonesia') {
+              p.nationality = 'Netherlands'
+              p.hasEuPassport = true
+              if (!diasporaKeptByClub.has(p.clubId) && Math.random() < 0.25) {
+                diasporaKeptByClub.add(p.clubId)
+                p.secondaryNationality = 'Indonesia'
+                p.secondNationality = 'Indonesia'
+              } else {
+                p.name = generatePlayerNameByNationality('Netherlands')
+              }
+              nedFixed = true
+            }
+          }
+          this.nedAcademyNationalityV1Fixed = true
+          if (nedFixed) this.saveGame()
+        }
+        if (!this.logosSyncedV2) {
+          for (const pool of [
+            this.reserveClubs,
+            this.englishNorthReserveClubs,
+            this.englishSouthReserveClubs,
+            this.frenchN1ReserveClubs,
+          ]) {
+            for (const rc of pool) {
+              rc.logoUrl = getClubLogoUrl(rc.id, rc.parentClubId)
+            }
+          }
+          this.logosSyncedV2 = true
+          this.saveGame()
+        }
+        if (!this.fixKLeagueLogosV1) {
+          for (const c of this.clubs) {
+            if (c.league.startsWith('kr_') || c.id.startsWith('kr-')) {
+              c.logoUrl = getClubLogoUrl(c.id, c.parentClubId)
+            }
+          }
+          for (const rc of this.reserveClubs) {
+            if (rc.league.startsWith('kr_') || rc.id.startsWith('kr-')) {
+              rc.logoUrl = getClubLogoUrl(rc.id, rc.parentClubId)
+            }
+          }
+          this.fixKLeagueLogosV1 = true
+          this.saveGame()
+        }
+        if (!this.refreshJobCenterAllCountriesV1) {
+          if (!this.devTeamVacancies) this.devTeamVacancies = {}
+          for (const club of this.clubs) {
+            const reason = INITIAL_VACANT_CLUBS[club.id]
+            if (reason && club.id !== this.manager.clubId && club.managerName !== null) {
+              club.managerName = null
+              club.vacancyReason = reason
+            }
+          }
+          for (const [devId, reason] of Object.entries(INITIAL_VACANT_DEV_TEAMS)) {
+            if (devId !== this.manager.clubId && !this.devTeamVacancies[devId]) {
+              this.devTeamVacancies[devId] = { managerName: null, vacancyReason: reason }
+            }
+          }
+          this.refreshJobCenterAllCountriesV1 = true
+          this.saveGame()
         }
         for (const p of this.players) {
           if (!Array.isArray(p.transferHistory)) p.transferHistory = []
@@ -3392,6 +4473,17 @@ export const useGameStore = defineStore('game', {
             fix.competition === 'de_dfb_pokal' ||
             fix.competition === 'de_dfl_supercup' ||
             fix.competition === 'de_u19_ko' ||
+            fix.competition === 'fr_coupe_de_france' ||
+            fix.competition === 'fr_trophee_des_champions' ||
+            fix.competition === 'fr_ligue_2_playoff' ||
+            fix.competition === 'fr_u19_ko' ||
+            fix.competition === 'nl_knvb_beker' ||
+            fix.competition === 'nl_johan_cruyff_shield' ||
+            fix.competition === 'nl_o21_final' ||
+            ((fix.competition === 'nl_na_competitie' || fix.competition === 'nl_jong_playoff') && fix.roundName.includes('Leg 2')) ||
+            fix.competition === 'kr_super_cup' ||
+            (fix.competition === 'kr_korea_cup' && (!fix.roundName.includes('Semifinal') || fix.roundName.includes('Leg 2'))) ||
+            (fix.competition === 'kr_playoff' && (!fix.roundName.includes('Leg 1'))) ||
             fix.competition === 'sa_kings_cup' ||
             fix.competition === 'sa_super_cup' ||
             fix.competition === 'sa_first_division_playoff' ||
@@ -3421,6 +4513,7 @@ export const useGameStore = defineStore('game', {
 
           const res = simulateMatch(fix, home, away, matchPlayers, {
             allowExtraTimeAndPenalties: allowExtraTime,
+            directPenaltiesOnDraw: fix.competition === 'fr_coupe_de_france' && !fix.roundName.includes('Final'),
             managerLicenseBonusClubId: this.manager.clubId,
             managerLicenseBonus: licenseBonus,
           })
@@ -3445,12 +4538,16 @@ export const useGameStore = defineStore('game', {
         }
 
         this.lastMatchResults = userMidweekResults
+        const beforeMidFixLen = this.fixtures.length
         this.checkAndAdvanceCupRounds()
         this.checkAndAdvanceEnglishCups()
         this.checkAndAdvanceJapaneseCups()
         this.checkAndAdvanceTakamadoU18()
         this.checkAndAdvanceEpaU20()
         this.checkAndCreatePlayoffs()
+        if (this.fixtures.length !== beforeMidFixLen) {
+          this.rescheduleConflictingLeagueMatches()
+        }
         if (!options?.skipSave) {
           this.saveGame()
         }
@@ -3586,6 +4683,17 @@ export const useGameStore = defineStore('game', {
           fix.competition === 'de_dfb_pokal' ||
           fix.competition === 'de_dfl_supercup' ||
           fix.competition === 'de_u19_ko' ||
+          fix.competition === 'fr_coupe_de_france' ||
+          fix.competition === 'fr_trophee_des_champions' ||
+          fix.competition === 'fr_ligue_2_playoff' ||
+          fix.competition === 'fr_u19_ko' ||
+          fix.competition === 'nl_knvb_beker' ||
+          fix.competition === 'nl_johan_cruyff_shield' ||
+          fix.competition === 'nl_o21_final' ||
+          ((fix.competition === 'nl_na_competitie' || fix.competition === 'nl_jong_playoff') && fix.roundName.includes('Leg 2')) ||
+          fix.competition === 'kr_super_cup' ||
+          (fix.competition === 'kr_korea_cup' && (!fix.roundName.includes('Semifinal') || fix.roundName.includes('Leg 2'))) ||
+          (fix.competition === 'kr_playoff' && (!fix.roundName.includes('Leg 1'))) ||
           fix.competition === 'sa_kings_cup' ||
           fix.competition === 'sa_super_cup' ||
           fix.competition === 'sa_first_division_playoff' ||
@@ -3619,6 +4727,7 @@ export const useGameStore = defineStore('game', {
 
         const res = simulateMatch(fix, home, away, matchPlayers, {
           allowExtraTimeAndPenalties: allowExtraTime,
+          directPenaltiesOnDraw: fix.competition === 'fr_coupe_de_france' && !fix.roundName.includes('Final'),
           managerLicenseBonusClubId: this.manager.clubId,
           managerLicenseBonus: licenseBonus,
         })
@@ -3655,6 +4764,7 @@ export const useGameStore = defineStore('game', {
       )
 
       // Check Piala Indonesia, English & Japanese Domestic Cups round transitions
+      const beforeWkFixLen = this.fixtures.length
       this.checkAndAdvanceCupRounds()
       this.checkAndAdvanceEnglishCups()
       this.checkAndAdvanceJapaneseCups()
@@ -3663,6 +4773,9 @@ export const useGameStore = defineStore('game', {
 
       // Check Championship & Liga Nusantara playoff generation
       this.checkAndCreatePlayoffs()
+      if (this.fixtures.length !== beforeWkFixLen) {
+        this.rescheduleConflictingLeagueMatches()
+      }
 
       // Dynamic AI coach firings/resignations/hirings every 4 weeks
       if (this.currentWeek % 4 === 0) {
@@ -3767,6 +4880,17 @@ export const useGameStore = defineStore('game', {
         this.manager.nationalTeamId
       )
       for (const ct of intlRes.completedTournaments) {
+        if (this.internationalSystem) {
+          const clubLookup = new Map(this.clubs.map((c) => [c.id, { id: c.id, name: c.name }]))
+          computeAndStoreIntlTournamentAwards(
+            ct,
+            this.internationalSystem,
+            this.nationalTeams,
+            this.players,
+            clubLookup,
+            `${this.seasonLabel} (Siklus ${this.internationalSystem.cycleYear})`
+          )
+        }
         const champ = this.nationalTeams.find((n) => n.id === ct.championTeamId)
         if (champ) {
           this.pushInbox(
@@ -3828,6 +4952,17 @@ export const useGameStore = defineStore('game', {
             this.manager.nationalTeamId
           )
           for (const ct of extraRes.completedTournaments) {
+            if (this.internationalSystem) {
+              const clubLookup = new Map(this.clubs.map((c) => [c.id, { id: c.id, name: c.name }]))
+              computeAndStoreIntlTournamentAwards(
+                ct,
+                this.internationalSystem,
+                this.nationalTeams,
+                this.players,
+                clubLookup,
+                `${this.seasonLabel} (Siklus ${this.internationalSystem.cycleYear})`
+              )
+            }
             const champ = this.nationalTeams.find((n) => n.id === ct.championTeamId)
             if (champ) {
               this.pushInbox(
@@ -4064,6 +5199,20 @@ export const useGameStore = defineStore('game', {
         fix.competition === 'de_dfb_pokal' ||
         fix.competition === 'de_dfl_supercup' ||
         fix.competition === 'de_u19_ko'
+      const isFrenchCup =
+        fix.competition === 'fr_coupe_de_france' ||
+        fix.competition === 'fr_trophee_des_champions' ||
+        fix.competition === 'fr_u19_ko'
+      const isDutchCup =
+        fix.competition === 'nl_knvb_beker' ||
+        fix.competition === 'nl_johan_cruyff_shield' ||
+        fix.competition === 'nl_o21_final' ||
+        fix.competition === 'nl_na_competitie' ||
+        fix.competition === 'nl_jong_playoff'
+      const isKoreanCup =
+        fix.competition === 'kr_korea_cup' ||
+        fix.competition === 'kr_super_cup' ||
+        fix.competition === 'kr_playoff'
       const isSaudiCup =
         fix.competition === 'sa_kings_cup' ||
         fix.competition === 'sa_super_cup'
@@ -4092,7 +5241,20 @@ export const useGameStore = defineStore('game', {
             tie.loserClubId = winner === tie.homeClubId ? tie.awayClubId : tie.homeClubId
           }
         }
-      } else if (fix.competition !== 'ileague_cup' && !isEnglishCup && !isJapaneseCup && !isSpanishCup && !isBrazilianCup && !isItalianCup && !isGermanCup) {
+      } else if (
+        fix.competition !== 'ileague_cup' &&
+        !isEnglishCup &&
+        !isJapaneseCup &&
+        !isSpanishCup &&
+        !isBrazilianCup &&
+        !isItalianCup &&
+        !isGermanCup &&
+        !isFrenchCup &&
+        !isDutchCup &&
+        !isKoreanCup &&
+        !isSaudiCup &&
+        !isMoroccoCup
+      ) {
         const table = this.standings[fix.competition]
         const hRow = table[home.id]
         const aRow = table[away.id]
@@ -4126,6 +5288,26 @@ export const useGameStore = defineStore('game', {
           }
           if (hRow.form.length > 5) hRow.form.shift()
           if (aRow.form.length > 5) aRow.form.shift()
+        }
+        // Mirror K League 1 Final A / Final B results into cumulative kr_k_league_1 standings
+        if (fix.competition === 'kr_k_league_1_final_a' || fix.competition === 'kr_k_league_1_final_b') {
+          const cumTable = this.standings['kr_k_league_1']
+          const ch = cumTable?.[home.id]
+          const ca = cumTable?.[away.id]
+          if (ch && ca) {
+            ch.played += 1; ca.played += 1
+            ch.goalsFor += hg; ch.goalsAgainst += ag
+            ca.goalsFor += ag; ca.goalsAgainst += hg
+            if (hg > ag) {
+              ch.won += 1; ch.points += 3; ch.form.push('W'); ca.lost += 1; ca.form.push('L')
+            } else if (hg < ag) {
+              ca.won += 1; ca.points += 3; ca.form.push('W'); ch.lost += 1; ch.form.push('L')
+            } else {
+              ch.drawn += 1; ca.drawn += 1; ch.points += 1; ca.points += 1; ch.form.push('D'); ca.form.push('D')
+            }
+            if (ch.form.length > 5) ch.form.shift()
+            if (ca.form.length > 5) ca.form.shift()
+          }
         }
       } else {
         // Check if I.League Cup Group Stage
@@ -4302,6 +5484,119 @@ export const useGameStore = defineStore('game', {
               singleTie.loserClubId = singleTie.winnerClubId === home.id ? away.id : home.id
             }
           }
+        } else if (isFrenchCup && this.frenchCups) {
+          if (fix.competition === 'fr_u19_ko' && this.frenchU19) {
+            const tie = this.frenchU19.ties.find((t) => t.fixtureId === fix.id)
+            if (tie) {
+              tie.winnerClubId = fix.winnerClubId ?? home.id
+            }
+          } else {
+            const cupBucket =
+              fix.competition === 'fr_trophee_des_champions'
+                ? this.frenchCups.tropheeDesChampions
+                : this.frenchCups.coupeDeFrance
+            const singleTie = cupBucket.ties.find((t) => t.fixtureId === fix.id)
+            if (singleTie) {
+              singleTie.winnerClubId = fix.winnerClubId ?? home.id
+            }
+          }
+        } else if (isDutchCup && this.dutchCups) {
+          if (fix.competition === 'nl_o21_final' && this.dutchO21) {
+            const winId = fix.winnerClubId ?? home.id
+            this.dutchO21.championClubId = winId
+            this.dutchO21.runnerUpClubId = winId === home.id ? away.id : home.id
+          } else if (fix.competition === 'nl_na_competitie' || fix.competition === 'nl_jong_playoff') {
+            const allTies = [
+              ...(this.dutchPlayoffs?.semis ?? []),
+              ...(this.dutchPlayoffs?.finalTie ? [this.dutchPlayoffs.finalTie] : []),
+              ...(this.dutchPlayoffs?.jongTie ? [this.dutchPlayoffs.jongTie] : []),
+            ]
+            const tie = allTies.find((t) => t.leg2FixtureId === fix.id)
+            if (tie) {
+              const leg1 = this.fixtures.find((f) => f.id === tie.leg1FixtureId)
+              if (leg1?.played) {
+                const aggHome = (leg1.homeGoals ?? 0) + ag
+                const aggAway = (leg1.awayGoals ?? 0) + hg
+                let winnerId =
+                  aggHome > aggAway
+                    ? tie.homeClubId
+                    : aggAway > aggHome
+                      ? tie.awayClubId
+                      : (fix.winnerClubId ?? '')
+                if (!winnerId) winnerId = home.id
+                tie.winnerClubId = winnerId
+                tie.loserClubId = winnerId === tie.homeClubId ? tie.awayClubId : tie.homeClubId
+              }
+            }
+          } else {
+            const cupBucket =
+              fix.competition === 'nl_johan_cruyff_shield'
+                ? this.dutchCups.johanCruyffShield
+                : this.dutchCups.knvbBeker
+            const singleTie = cupBucket.ties.find((t) => t.fixtureId === fix.id)
+            if (singleTie) {
+              singleTie.winnerClubId = fix.winnerClubId ?? home.id
+              singleTie.loserClubId = singleTie.winnerClubId === home.id ? away.id : home.id
+            }
+          }
+        } else if (isKoreanCup && this.koreanCups) {
+          if (fix.competition === 'kr_playoff' && this.koreanPlayoffs) {
+            const poList = [
+              this.koreanPlayoffs.k2PrelimTie,
+              this.koreanPlayoffs.k2FinalTie,
+              this.koreanPlayoffs.po1Tie,
+              this.koreanPlayoffs.po2Tie,
+              this.koreanPlayoffs.k3K4Tie,
+            ].filter(Boolean)
+            for (const tie of poList) {
+              if (!tie) continue
+              if (!tie.isTwoLegged && tie.fixtureId === fix.id) {
+                tie.winnerClubId = fix.winnerClubId ?? home.id
+                tie.loserClubId = tie.winnerClubId === home.id ? away.id : home.id
+              } else if (tie.isTwoLegged && tie.leg2FixtureId === fix.id && tie.leg1FixtureId) {
+                const l1 = this.fixtures.find((f) => f.id === tie.leg1FixtureId)
+                if (l1?.played) {
+                  const aggH = (l1.homeGoals ?? 0) + ag
+                  const aggA = (l1.awayGoals ?? 0) + hg
+                  const w =
+                    aggH > aggA
+                      ? tie.homeClubId
+                      : aggA > aggH
+                        ? tie.awayClubId
+                        : (fix.winnerClubId ?? tie.homeClubId)
+                  tie.winnerClubId = w
+                  tie.loserClubId = w === tie.homeClubId ? tie.awayClubId : tie.homeClubId
+                }
+              }
+            }
+          } else {
+            const cupBucket =
+              fix.competition === 'kr_super_cup'
+                ? this.koreanCups.superCup
+                : this.koreanCups.koreaCup
+            const singleTie = cupBucket.ties.find((t) => t.fixtureId === fix.id)
+            if (singleTie) {
+              singleTie.winnerClubId = fix.winnerClubId ?? home.id
+              singleTie.loserClubId = singleTie.winnerClubId === home.id ? away.id : home.id
+            } else {
+              const twoLegTie = cupBucket.ties.find((t) => t.leg2FixtureId === fix.id && t.leg1FixtureId)
+              if (twoLegTie && twoLegTie.leg1FixtureId) {
+                const l1 = this.fixtures.find((f) => f.id === twoLegTie.leg1FixtureId)
+                if (l1?.played) {
+                  const aggH = (l1.homeGoals ?? 0) + ag
+                  const aggA = (l1.awayGoals ?? 0) + hg
+                  const w =
+                    aggH > aggA
+                      ? twoLegTie.homeClubId
+                      : aggA > aggH
+                        ? twoLegTie.awayClubId
+                        : (fix.winnerClubId ?? twoLegTie.homeClubId)
+                  twoLegTie.winnerClubId = w
+                  twoLegTie.loserClubId = w === twoLegTie.homeClubId ? twoLegTie.awayClubId : twoLegTie.homeClubId
+                }
+              }
+            }
+          }
         } else if (isSaudiCup && this.saudiCups) {
           const cupBucket =
             fix.competition === 'sa_super_cup'
@@ -4366,6 +5661,12 @@ export const useGameStore = defineStore('game', {
         fix.competition === 'jp_emperors_cup' ||
         fix.competition === 'de_dfb_pokal' ||
         fix.competition === 'de_dfl_supercup' ||
+        fix.competition === 'fr_coupe_de_france' ||
+        fix.competition === 'fr_trophee_des_champions' ||
+        fix.competition === 'nl_knvb_beker' ||
+        fix.competition === 'nl_johan_cruyff_shield' ||
+        fix.competition === 'kr_korea_cup' ||
+        fix.competition === 'kr_super_cup' ||
         fix.competition === 'sa_kings_cup' ||
         fix.competition === 'sa_super_cup' ||
         fix.competition === 'ma_coupe_du_trone' ||
@@ -4631,19 +5932,6 @@ export const useGameStore = defineStore('game', {
           champ.reputation = Math.min(99, champ.reputation + 1)
           champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 3)
           this.awardClubTrophy(champ, 'FA Community Shield', 'Piala Domestik', true, this.seasonLabel)
-          for (const p of this.players) {
-            if (p.clubId === champ.id && !p.isAcademy) {
-              p.achievements.unshift({
-                id: `en_cs_${this.seasonLabel}_${p.id}`,
-                title: 'Juara FA Community Shield',
-                clubId: champ.id,
-                clubName: champ.name,
-                season: this.seasonLabel,
-                category: 'Klub',
-                kind: 'trophy',
-              })
-            }
-          }
         }
         if (champ?.id === this.manager.clubId) {
           this.manager.reputation = Math.min(99, this.manager.reputation + 3)
@@ -4683,19 +5971,6 @@ export const useGameStore = defineStore('game', {
               champ.reputation = Math.min(99, champ.reputation + 3)
               champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 8)
               this.awardClubTrophy(champ, cfg.name, 'Piala Domestik', true, this.seasonLabel)
-              for (const p of this.players) {
-                if (p.clubId === champ.id && !p.isAcademy) {
-                  p.achievements.unshift({
-                    id: `${cfg.key}_${this.seasonLabel}_${p.id}`,
-                    title: `Juara ${cfg.name}`,
-                    clubId: champ.id,
-                    clubName: champ.name,
-                    season: this.seasonLabel,
-                    category: 'Klub',
-                    kind: 'trophy',
-                  })
-                }
-              }
             }
             if (runner) runner.budgetIdr += Math.round(cfg.prizeIdr * 0.4)
             if (champ?.id === this.manager.clubId) {
@@ -4745,19 +6020,6 @@ export const useGameStore = defineStore('game', {
               champ.reputation = Math.min(99, champ.reputation + 3)
               champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 8)
               this.awardClubTrophy(champ, cfg.name, 'Piala Domestik', true, this.seasonLabel)
-              for (const p of this.players) {
-                if (p.clubId === champ.id && !p.isAcademy) {
-                  p.achievements.unshift({
-                    id: `${cfg.key}_${this.seasonLabel}_${p.id}`,
-                    title: `Juara ${cfg.name}`,
-                    clubId: champ.id,
-                    clubName: champ.name,
-                    season: this.seasonLabel,
-                    category: 'Klub',
-                    kind: 'trophy',
-                  })
-                }
-              }
             }
             if (runner) runner.budgetIdr += Math.round(cfg.prizeIdr * 0.4)
             if (champ?.id === this.manager.clubId) {
@@ -5218,26 +6480,12 @@ export const useGameStore = defineStore('game', {
         for (const cfg of esCupAwards) {
           if (cfg.state.championClubId) {
             const champ = this.clubs.find((c) => c.id === cfg.state.championClubId)
-            const trophyId = `${cfg.key}_${this.seasonLabel}`
             if (champ && !champ.trophies?.some((t) => t.competitionName === cfg.name && t.seasons.includes(this.seasonLabel))) {
               const runner = this.clubs.find((c) => c.id === cfg.state.runnerUpClubId)
               champ.budgetIdr += cfg.prizeIdr
               champ.reputation = Math.min(99, champ.reputation + 2)
               champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 7)
               this.awardClubTrophy(champ, cfg.name, cfg.category, true, this.seasonLabel)
-              for (const p of this.players) {
-                if (p.clubId === champ.id && !p.isAcademy) {
-                  p.achievements.unshift({
-                    id: `${trophyId}_${p.id}`,
-                    title: `Juara ${cfg.name}`,
-                    clubId: champ.id,
-                    clubName: champ.name,
-                    season: this.seasonLabel,
-                    category: 'Klub',
-                    kind: 'trophy',
-                  })
-                }
-              }
               if (runner) runner.budgetIdr += Math.round(cfg.prizeIdr * 0.4)
               if (champ.id === this.manager.clubId) {
                 this.manager.reputation = Math.min(99, this.manager.reputation + 5)
@@ -5618,6 +6866,413 @@ export const useGameStore = defineStore('game', {
                 this.germanPlayoffs.playoff23Leg1Id,
                 this.germanPlayoffs.playoff23Leg2Id
               )
+            }
+          }
+        }
+      }
+
+      // French Cups (Coupe de France & Trophée des Champions)
+      if (this.frenchCups) {
+        const tcTie = this.frenchCups.tropheeDesChampions.ties[0]
+        if (tcTie?.winnerClubId && !this.frenchCups.tropheeDesChampions.championClubId) {
+          this.frenchCups.tropheeDesChampions.championClubId = tcTie.winnerClubId
+          this.frenchCups.tropheeDesChampions.runnerUpClubId =
+            tcTie.winnerClubId === tcTie.homeClubId ? tcTie.awayClubId : tcTie.homeClubId
+          this.frenchCups.tropheeDesChampions.currentRoundKey = 'done'
+          const champ = this.clubs.find((c) => c.id === tcTie.winnerClubId)
+          if (champ && !champ.trophies?.some((t) => t.competitionName === 'Trophée des Champions' && t.seasons.includes(this.seasonLabel))) {
+            const runner = this.clubs.find((c) => c.id === this.frenchCups.tropheeDesChampions.runnerUpClubId)
+            champ.budgetIdr += 18_000_000_000
+            champ.reputation = Math.min(99, champ.reputation + 1)
+            const tcFix = tcTie.fixtureId ? this.fixtures.find((f) => f.id === tcTie.fixtureId) : undefined
+            this.awardTrophyImmediately({
+              competitionId: 'fr_trophee_des_champions',
+              competitionName: 'Trophée des Champions',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+              winDate: tcFix ? this.getFixtureExactDate(tcFix) : undefined,
+            })
+            if (runner) runner.budgetIdr += 9_000_000_000
+            this.pushInbox(
+              `Juara Trophée des Champions ${this.seasonLabel}: ${champ.name}!`,
+              `${champ.name} menjuarai Trophée des Champions setelah mengalahkan ${runner?.name ?? ''} di laga pembuka musim Prancis!`,
+              'cup'
+            )
+          }
+        }
+        const cdfNewFix = advanceCoupeDeFranceRound(this.frenchCups.coupeDeFrance, this.clubs, this.fixtures)
+        if (cdfNewFix.length > 0) this.fixtures.push(...cdfNewFix)
+        if (this.frenchCups.coupeDeFrance.championClubId) {
+          const champ = this.clubs.find((c) => c.id === this.frenchCups.coupeDeFrance.championClubId)
+          if (champ && !champ.trophies?.some((t) => t.competitionName === 'Coupe de France' && t.seasons.includes(this.seasonLabel))) {
+            const runner = this.clubs.find((c) => c.id === this.frenchCups.coupeDeFrance.runnerUpClubId)
+            champ.budgetIdr += 55_000_000_000
+            champ.reputation = Math.min(99, champ.reputation + 2)
+            champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 7)
+            this.awardTrophyImmediately({
+              competitionId: 'fr_coupe_de_france',
+              competitionName: 'Coupe de France',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+            })
+            if (runner) runner.budgetIdr += 22_000_000_000
+            if (champ.id === this.manager.clubId) {
+              this.manager.reputation = Math.min(99, this.manager.reputation + 5)
+              this.manager.fanLoyalty = Math.min(100, this.manager.fanLoyalty + 8)
+              this.manager.trophies.push(`Coupe de France ${this.seasonLabel}`)
+            }
+            this.pushInbox(
+              `Juara Coupe de France ${this.seasonLabel}: ${champ.name}!`,
+              `${champ.name} menjuarai Coupe de France setelah menaklukkan ${runner?.name ?? ''} di Stade de France!`,
+              'cup'
+            )
+          }
+        }
+      }
+
+      // French Championnat National U19 Play-off (8 Besar)
+      if (this.frenchU19) {
+        if (!this.frenchU19.knockoutCreated) {
+          const u19GroupDone = ['fr_u19_a', 'fr_u19_b', 'fr_u19_c', 'fr_u19_d'].every((k) =>
+            this.fixtures.filter((f) => f.competition === k).every((f) => f.played)
+          )
+          if (u19GroupDone) {
+            const u19KoFix = createFrenchU19KnockoutTies(this.frenchU19, this.standings, this.seasonYear)
+            if (u19KoFix.length > 0) this.fixtures.push(...u19KoFix)
+          }
+        } else {
+          const u19AdvFix = advanceFrenchU19Knockout(this.frenchU19, this.fixtures, this.seasonYear)
+          if (u19AdvFix.length > 0) this.fixtures.push(...u19AdvFix)
+        }
+      }
+
+      // French Promotion/Relegation Play-offs & Barrages 2 Leg
+      if (this.frenchPlayoffs) {
+        const frDone = ['fr_ligue_1', 'fr_ligue_2', 'fr_ligue_3'].every((k) =>
+          this.fixtures.filter((f) => f.competition === k).every((f) => f.played)
+        )
+        if (frDone) {
+          if (!this.frenchPlayoffs.ligue2PrelimCreated && !this.frenchPlayoffs.barrage23Created) {
+            const { bracket, fixtures: poFix } = createFrenchPlayoffs(this.standings, this.seasonYear)
+            this.frenchPlayoffs = bracket
+            if (poFix.length > 0) this.fixtures.push(...poFix)
+          } else {
+            const advFix = advanceFrenchPlayoffs(this.frenchPlayoffs, this.standings, this.fixtures, this.seasonYear)
+            if (advFix.length > 0) this.fixtures.push(...advFix)
+          }
+        }
+      }
+
+      // Dutch Cups (Johan Cruyff Shield & KNVB Beker), O21 Divisie 1, & Na-competitie / Jong Play-offs
+      if (this.dutchCups) {
+        const jcsTie = this.dutchCups.johanCruyffShield.ties[0]
+        if (jcsTie?.winnerClubId && !this.dutchCups.johanCruyffShield.championClubId) {
+          this.dutchCups.johanCruyffShield.championClubId = jcsTie.winnerClubId
+          this.dutchCups.johanCruyffShield.runnerUpClubId =
+            jcsTie.winnerClubId === jcsTie.homeClubId ? jcsTie.awayClubId : jcsTie.homeClubId
+          this.dutchCups.johanCruyffShield.currentRoundKey = 'done'
+          const champ = this.clubs.find((c) => c.id === jcsTie.winnerClubId)
+          if (champ) {
+            const runner = this.clubs.find((c) => c.id === this.dutchCups.johanCruyffShield.runnerUpClubId)
+            const jcsFix = jcsTie.fixtureId ? this.fixtures.find((f) => f.id === jcsTie.fixtureId) : undefined
+            const awarded = this.awardTrophyImmediately({
+              competitionId: 'nl_johan_cruyff_shield',
+              competitionName: 'Johan Cruyff Shield',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+              winDate: jcsFix ? this.getFixtureExactDate(jcsFix) : undefined,
+            })
+            if (awarded) {
+              champ.budgetIdr += 15_000_000_000
+              champ.reputation = Math.min(99, champ.reputation + 1)
+              if (runner) runner.budgetIdr += 7_500_000_000
+              this.pushInbox(
+                `Juara Johan Cruyff Shield ${this.seasonLabel}: ${champ.name}!`,
+                `${champ.name} menjuarai Johan Cruyff Shield setelah mengalahkan ${runner?.name ?? ''} di laga pembuka musim Belanda!`,
+                'cup'
+              )
+            }
+          }
+        }
+        const knvbNewFix = advanceKnvbBekerRound(this.dutchCups.knvbBeker, this.clubs, this.fixtures)
+        if (knvbNewFix.length > 0) this.fixtures.push(...knvbNewFix)
+        if (this.dutchCups.knvbBeker.championClubId) {
+          const champ = this.clubs.find((c) => c.id === this.dutchCups.knvbBeker.championClubId)
+          if (champ) {
+            const runner = this.clubs.find((c) => c.id === this.dutchCups.knvbBeker.runnerUpClubId)
+            const awarded = this.awardTrophyImmediately({
+              competitionId: 'nl_knvb_beker',
+              competitionName: 'KNVB Beker',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+            })
+            if (awarded) {
+              champ.budgetIdr += 45_000_000_000
+              champ.reputation = Math.min(99, champ.reputation + 2)
+              champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 6)
+              if (runner) runner.budgetIdr += 18_000_000_000
+              if (champ.id === this.manager.clubId) {
+                this.manager.reputation = Math.min(99, this.manager.reputation + 5)
+              }
+              this.pushInbox(
+                `Juara KNVB Beker ${this.seasonLabel}: ${champ.name}!`,
+                `${champ.name} menjuarai KNVB Beker di De Kuip setelah mengalahkan ${runner?.name ?? ''}!`,
+                'cup'
+              )
+            }
+          }
+        }
+      }
+
+      if (this.dutchO21) {
+        if (!this.dutchO21.fallChampionClubId) {
+          const fallFix = this.fixtures.filter((f) => f.competition === 'nl_o21_fall')
+          if (fallFix.length > 0 && fallFix.every((f) => f.played)) {
+            this.dutchO21.fallChampionClubId = this.getSortedStandings('nl_o21_fall')[0]?.clubId ?? null
+          }
+        }
+        if (!this.dutchO21.springChampionClubId) {
+          const springFix = this.fixtures.filter((f) => f.competition === 'nl_o21_spring')
+          if (springFix.length > 0 && springFix.every((f) => f.played)) {
+            this.dutchO21.springChampionClubId = this.getSortedStandings('nl_o21_spring')[0]?.clubId ?? null
+          }
+        }
+        if (this.dutchO21.fallChampionClubId && this.dutchO21.springChampionClubId && !this.dutchO21.championClubId) {
+          if (this.dutchO21.fallChampionClubId === this.dutchO21.springChampionClubId) {
+            this.dutchO21.championClubId = this.dutchO21.fallChampionClubId
+            this.dutchO21.runnerUpClubId =
+              this.getSortedStandings('nl_o21_spring').find((r) => r.clubId !== this.dutchO21.championClubId)?.clubId ?? null
+          } else if (!this.dutchO21.finalCreated) {
+            this.dutchO21.finalCreated = true
+            const fid = `nl_o21_final_${this.dutchO21.fallChampionClubId}_${this.dutchO21.springChampionClubId}`
+            this.dutchO21.finalFixtureId = fid
+            this.fixtures.push({
+              id: fid,
+              competition: 'nl_o21_final',
+              roundName: 'Final Nasional O21 Divisie 1',
+              matchday: 1,
+              week: 35,
+              isMidweek: true,
+              homeClubId: this.dutchO21.fallChampionClubId,
+              awayClubId: this.dutchO21.springChampionClubId,
+              played: false,
+            })
+          }
+        }
+        if (this.dutchO21.championClubId) {
+          this.awardTrophyImmediately({
+            competitionId: 'nl_o21',
+            competitionName: 'O21 Divisie 1',
+            winnerClubId: this.dutchO21.championClubId,
+            category: 'Liga Domestik',
+          })
+        }
+      }
+
+      if (this.dutchPlayoffs) {
+        const nlDone = ['nl_eredivisie', 'nl_eerste_divisie', 'nl_tweede_divisie'].every((k) => {
+          const list = this.fixtures.filter((f) => f.competition === k)
+          return list.length > 0 && list.every((f) => f.played)
+        })
+        if (nlDone) {
+          if (!this.dutchPlayoffs.naCompetitieCreated) {
+            this.dutchPlayoffs.naCompetitieCreated = true
+            const ereTable = this.getSortedStandings('nl_eredivisie')
+            const eersteTable = this.getSortedStandings('nl_eerste_divisie')
+            const ere16 = ereTable[15]?.clubId
+            const nlClubMap = new Map(this.clubs.map((c) => [c.id, c]))
+            const nonJong = eersteTable.filter((r) => !nlClubMap.get(r.clubId)?.isReserveTeam)
+            // Top 2 non-Jong promote automatically; next 3 non-Jong + Eredivisie #16 enter Na-competitie semis
+            const candidates = nonJong.slice(2, 5).map((r) => r.clubId)
+            if (ere16 && candidates.length >= 3) {
+              const s1 = makeTwoLegTie('nl_na_sf1', 'nl_na_competitie', 'Na-competitie Semifinal 1', ere16, candidates[2]!, 39, 40)
+              const s2 = makeTwoLegTie('nl_na_sf2', 'nl_na_competitie', 'Na-competitie Semifinal 2', candidates[0]!, candidates[1]!, 39, 40)
+              this.dutchPlayoffs.semis = [s1.tie, s2.tie]
+              this.fixtures.push(...s1.fixtures, ...s2.fixtures)
+            }
+          } else if (!this.dutchPlayoffs.naCompetitieFinalCreated && this.dutchPlayoffs.semis.length === 2) {
+            const [sf1, sf2] = this.dutchPlayoffs.semis
+            if (sf1?.winnerClubId && sf2?.winnerClubId) {
+              this.dutchPlayoffs.naCompetitieFinalCreated = true
+              const fin = makeTwoLegTie('nl_na_final', 'nl_na_competitie', 'Final Na-competitie', sf1.winnerClubId, sf2.winnerClubId, 41, 42)
+              this.dutchPlayoffs.finalTie = fin.tie
+              this.fixtures.push(...fin.fixtures)
+            }
+          } else if (this.dutchPlayoffs.finalTie?.winnerClubId && !this.dutchPlayoffs.promotedToEredivisieId) {
+            const ere16 = this.getSortedStandings('nl_eredivisie')[15]?.clubId
+            const winnerId = this.dutchPlayoffs.finalTie.winnerClubId
+            if (ere16 && winnerId !== ere16) {
+              this.dutchPlayoffs.promotedToEredivisieId = winnerId
+              this.dutchPlayoffs.relegatedFromEredivisieId = ere16
+            }
+          }
+
+          if (!this.dutchPlayoffs.jongPlayoffCreated && this.dutchO21?.championClubId) {
+            const tweedeTable = this.getSortedStandings('nl_tweede_divisie')
+            const nlClubMap = new Map(this.clubs.map((c) => [c.id, c]))
+            const jongInTweede = tweedeTable.filter((r) => nlClubMap.get(r.clubId)?.isReserveTeam)
+            const lowestJong = jongInTweede[jongInTweede.length - 1]?.clubId
+            if (lowestJong) {
+              this.dutchPlayoffs.jongPlayoffCreated = true
+              const jp = makeTwoLegTie('nl_jong_po', 'nl_jong_playoff', 'Play-off Promosi Jong / O21', lowestJong, this.dutchO21.championClubId, 40, 41)
+              this.dutchPlayoffs.jongTie = jp.tie
+              this.fixtures.push(...jp.fixtures)
+            }
+          } else if (this.dutchPlayoffs.jongTie?.winnerClubId && !this.dutchPlayoffs.o21PromotedToTweedeId) {
+            const winnerId = this.dutchPlayoffs.jongTie.winnerClubId
+            if (winnerId === this.dutchO21?.championClubId) {
+              this.dutchPlayoffs.o21PromotedToTweedeId = winnerId
+              this.dutchPlayoffs.jongRelegatedFromTweedeId = this.dutchPlayoffs.jongTie.loserClubId ?? null
+            }
+          }
+        }
+      }
+
+      // South Korea Cups (Korean Super Cup & Korea Cup), K League 1 Split, & K1-K2 / K3-K4 Play-offs
+      if (this.koreanCups) {
+        const scTie = this.koreanCups.superCup.ties[0]
+        if (scTie?.winnerClubId && !this.koreanCups.superCup.championClubId) {
+          this.koreanCups.superCup.championClubId = scTie.winnerClubId
+          this.koreanCups.superCup.runnerUpClubId =
+            scTie.winnerClubId === scTie.homeClubId ? scTie.awayClubId : scTie.homeClubId
+          this.koreanCups.superCup.currentRoundKey = 'done'
+          const champ = this.clubs.find((c) => c.id === scTie.winnerClubId)
+          if (champ) {
+            const runner = this.clubs.find((c) => c.id === this.koreanCups.superCup.runnerUpClubId)
+            const scFix = scTie.fixtureId ? this.fixtures.find((f) => f.id === scTie.fixtureId) : undefined
+            const awarded = this.awardTrophyImmediately({
+              competitionId: 'kr_super_cup',
+              competitionName: 'Korean Super Cup',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+              winDate: scFix ? this.getFixtureExactDate(scFix) : undefined,
+            })
+            if (awarded) {
+              champ.budgetIdr += 12_000_000_000
+              champ.reputation = Math.min(99, champ.reputation + 1)
+              if (runner) runner.budgetIdr += 6_000_000_000
+              this.pushInbox(
+                `Juara Korean Super Cup ${this.seasonLabel}: ${champ.name}!`,
+                `${champ.name} menjuarai Korean Super Cup setelah mengalahkan ${runner?.name ?? ''} di laga pembuka musim Korea Selatan!`,
+                'cup'
+              )
+            }
+          }
+        }
+        const krCupNewFix = advanceKoreaCupRound(this.koreanCups.koreaCup, this.clubs, this.fixtures)
+        if (krCupNewFix.length > 0) this.fixtures.push(...krCupNewFix)
+        if (this.koreanCups.koreaCup.championClubId) {
+          const champ = this.clubs.find((c) => c.id === this.koreanCups.koreaCup.championClubId)
+          if (champ) {
+            const runner = this.clubs.find((c) => c.id === this.koreanCups.koreaCup.runnerUpClubId)
+            const awarded = this.awardTrophyImmediately({
+              competitionId: 'kr_korea_cup',
+              competitionName: 'Korea Cup',
+              winnerClubId: champ.id,
+              category: 'Piala Domestik',
+            })
+            if (awarded) {
+              champ.budgetIdr += 35_000_000_000
+              champ.reputation = Math.min(99, champ.reputation + 2)
+              champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 6)
+              if (runner) runner.budgetIdr += 15_000_000_000
+              if (champ.id === this.manager.clubId) {
+                this.manager.reputation = Math.min(99, this.manager.reputation + 5)
+              }
+              this.pushInbox(
+                `Juara Korea Cup ${this.seasonLabel}: ${champ.name}!`,
+                `${champ.name} menjuarai Korea Cup setelah mengalahkan ${runner?.name ?? ''}!`,
+                'cup'
+              )
+            }
+          }
+        }
+      }
+
+      if (this.koreanPlayoffs) {
+        if (!this.koreanPlayoffs.splitCreated) {
+          const k1RegFix = this.fixtures.filter((f) => f.competition === 'kr_k_league_1')
+          if (k1RegFix.length > 0 && k1RegFix.every((f) => f.played)) {
+            const sortedK1 = this.getSortedStandings('kr_k_league_1')
+            const finalAIds = sortedK1.slice(0, 6).map((r) => r.clubId)
+            const finalBIds = sortedK1.slice(6, 12).map((r) => r.clubId)
+            if (finalAIds.length === 6 && finalBIds.length === 6) {
+              this.koreanPlayoffs.splitCreated = true
+              this.koreanPlayoffs.finalAClubIds = finalAIds
+              this.koreanPlayoffs.finalBClubIds = finalBIds
+              const copyRows = (ids: string[]) => {
+                const res: Record<string, LeagueStandingRow> = {}
+                for (const id of ids) {
+                  const row = this.standings['kr_k_league_1']?.[id]
+                  if (row) res[id] = { ...row, form: [...row.form] }
+                }
+                return res
+              }
+              this.standings['kr_k_league_1_final_a'] = copyRows(finalAIds)
+              this.standings['kr_k_league_1_final_b'] = copyRows(finalBIds)
+              const maxRegWeek = k1RegFix.reduce((mx, f) => Math.max(mx, f.week), 0)
+              const splitStartWeek = Math.max(this.currentWeek + 1, maxRegWeek + 1)
+              this.fixtures.push(...generateK1SplitFixtures(finalAIds, finalBIds, splitStartWeek))
+            }
+          }
+        }
+
+        const k1SplitFixtures = this.fixtures.filter(
+          (f) => f.competition === 'kr_k_league_1_final_a' || f.competition === 'kr_k_league_1_final_b'
+        )
+        const k1SplitDone =
+          this.koreanPlayoffs.splitCreated &&
+          k1SplitFixtures.length > 0 &&
+          k1SplitFixtures.every((f) => f.played)
+        const k2Done = (() => {
+          const list = this.fixtures.filter((f) => f.competition === 'kr_k_league_2')
+          return list.length > 0 && list.every((f) => f.played)
+        })()
+
+        if (k1SplitDone) {
+          const k1ChampId = this.getSortedStandings('kr_k_league_1_final_a')[0]?.clubId
+          if (k1ChampId) {
+            this.awardTrophyImmediately({
+              competitionId: 'kr_k_league_1',
+              competitionName: 'K League 1',
+              season: this.seasonLabel,
+              winnerClubId: k1ChampId,
+              category: 'Liga Domestik',
+            })
+          }
+        }
+
+        if (k1SplitDone && k2Done) {
+          const k1Table = this.getSortedStandings('kr_k_league_1')
+          const k2Table = this.getSortedStandings('kr_k_league_2')
+          const maxSplitWeek = k1SplitFixtures.reduce((mx, f) => Math.max(mx, f.week), 38)
+          const poBaseWeek = Math.max(this.currentWeek + 1, maxSplitWeek + 1)
+          if (!this.koreanPlayoffs.k2PrelimCreated && k2Table.length >= 5) {
+            this.koreanPlayoffs.k2PrelimCreated = true
+            const { tie, fixture } = makeKrSingleTie('kr_k2_prelim', 'Play-off K League 2 (P4 vs P5)', k2Table[3]!.clubId, k2Table[4]!.clubId, poBaseWeek)
+            this.koreanPlayoffs.k2PrelimTie = tie
+            this.fixtures.push(fixture)
+          } else if (this.koreanPlayoffs.k2PrelimTie?.winnerClubId && !this.koreanPlayoffs.k2FinalCreated && k2Table.length >= 3) {
+            this.koreanPlayoffs.k2FinalCreated = true
+            const { tie, fixture } = makeKrSingleTie('kr_k2_final', 'Final Play-off K League 2 (P3 vs Pemenang)', k2Table[2]!.clubId, this.koreanPlayoffs.k2PrelimTie.winnerClubId, Math.max(this.currentWeek + 1, poBaseWeek + 1))
+            this.koreanPlayoffs.k2FinalTie = tie
+            this.fixtures.push(fixture)
+          } else if (this.koreanPlayoffs.k2FinalTie?.winnerClubId && !this.koreanPlayoffs.k1K2PlayoffsCreated && k1Table.length >= 11) {
+            this.koreanPlayoffs.k1K2PlayoffsCreated = true
+            const leg1Week = Math.max(this.currentWeek + 1, poBaseWeek + 2)
+            const leg2Week = leg1Week + 1
+            const po1 = makeKrTwoLegTie('kr_po1', 'Play-off K1/K2 (K1 P11 vs K2 P2)', k1Table[10]!.clubId, k2Table[1]!.clubId, leg1Week, leg2Week)
+            const po2 = makeKrTwoLegTie('kr_po2', 'Play-off K1/K2 (K1 P10 vs Pemenang PO K2)', k1Table[9]!.clubId, this.koreanPlayoffs.k2FinalTie.winnerClubId, leg1Week, leg2Week)
+            this.koreanPlayoffs.po1Tie = po1.tie
+            this.koreanPlayoffs.po2Tie = po2.tie
+            this.fixtures.push(...po1.fixtures, ...po2.fixtures)
+          }
+          for (const poTie of [this.koreanPlayoffs.po1Tie, this.koreanPlayoffs.po2Tie]) {
+            if (poTie?.winnerClubId && poTie.winnerClubId !== poTie.homeClubId) {
+              if (!this.koreanPlayoffs.promotedToK1.includes(poTie.winnerClubId)) {
+                this.koreanPlayoffs.promotedToK1.push(poTie.winnerClubId)
+                this.koreanPlayoffs.relegatedFromK1.push(poTie.homeClubId)
+              }
             }
           }
         }
@@ -6086,19 +7741,6 @@ export const useGameStore = defineStore('game', {
               champ.reputation = Math.min(99, champ.reputation + 2)
               champ.fanLoyalty = Math.min(100, champ.fanLoyalty + 7)
               this.awardClubTrophy(champ, cfg.name, 'Piala Domestik', true, this.seasonLabel)
-              for (const p of this.players) {
-                if (p.clubId === champ.id && !p.isAcademy) {
-                  p.achievements.unshift({
-                    id: `${cfg.key}_${this.seasonLabel}_${p.id}`,
-                    title: `Juara ${cfg.name}`,
-                    clubId: champ.id,
-                    clubName: champ.name,
-                    season: this.seasonLabel,
-                    category: 'Klub',
-                    kind: 'trophy',
-                  })
-                }
-              }
               if (runner) runner.budgetIdr += Math.round(cfg.prizeIdr * 0.4)
               if (champ.id === this.manager.clubId) {
                 this.manager.reputation = Math.min(99, this.manager.reputation + 5)
@@ -6263,6 +7905,243 @@ export const useGameStore = defineStore('game', {
           }
         }
       }
+
+      this.checkRealTimeCompletedLeaguesAndYouthTrophies()
+    },
+
+    syncCompletedCupAndSuperCupTrophies(): boolean {
+      let changed = false
+      const superCupCompMap: Record<string, { id: string; name: string }> = {
+        fr_trophee_des_champions: { id: 'fr_trophee_des_champions', name: 'Trophée des Champions' },
+        nl_johan_cruyff_shield: { id: 'nl_johan_cruyff_shield', name: 'Johan Cruyff Shield' },
+        kr_super_cup: { id: 'kr_super_cup', name: 'Korean Super Cup' },
+        en_community_shield: { id: 'en_community_shield', name: 'FA Community Shield' },
+        de_dfl_supercup: { id: 'de_dfl_supercup', name: 'DFL-Supercup' },
+        it_supercoppa: { id: 'it_supercoppa', name: 'Supercoppa Italiana' },
+        es_supercopa: { id: 'es_supercopa', name: 'Supercopa de España' },
+        br_supercopa: { id: 'br_supercopa', name: 'Supercopa do Brasil' },
+        sa_super_cup: { id: 'sa_super_cup', name: 'Saudi Super Cup' },
+        ar_trofeo_campeones: { id: 'ar_trofeo_campeones', name: 'Trofeo de Campeones' },
+        ar_supercopa_argentina: { id: 'ar_supercopa_argentina', name: 'Supercopa Argentina' },
+        ar_supercopa_internacional: { id: 'ar_supercopa_internacional', name: 'Supercopa Internacional' },
+      }
+
+      for (const fix of this.fixtures) {
+        if (!fix.played) continue
+        const meta = superCupCompMap[fix.competition]
+        if (!meta) continue
+        const winnerId = fix.winnerClubId ?? fix.homeClubId
+        if (!winnerId) continue
+
+        if (fix.competition === 'fr_trophee_des_champions' && this.frenchCups?.tropheeDesChampions) {
+          const tdc = this.frenchCups.tropheeDesChampions
+          const tie = tdc.ties[0]
+          if (tie && !tie.winnerClubId) {
+            tie.winnerClubId = winnerId
+            changed = true
+          }
+          if (!tdc.championClubId) {
+            tdc.championClubId = winnerId
+            tdc.runnerUpClubId = winnerId === fix.homeClubId ? fix.awayClubId : fix.homeClubId
+            tdc.currentRoundKey = 'done'
+            changed = true
+          }
+        }
+
+        if (
+          this.awardTrophyImmediately({
+            competitionId: meta.id,
+            competitionName: meta.name,
+            winnerClubId: winnerId,
+            category: 'Piala Domestik',
+            winDate: this.getFixtureExactDate(fix),
+          })
+        ) {
+          changed = true
+        }
+      }
+
+      const cupChamps: Array<[string | null | undefined, string, string]> = [
+        [this.frenchCups?.tropheeDesChampions.championClubId, 'fr_trophee_des_champions', 'Trophée des Champions'],
+        [this.frenchCups?.coupeDeFrance.championClubId, 'fr_coupe_de_france', 'Coupe de France'],
+        [this.dutchCups?.johanCruyffShield.championClubId, 'nl_johan_cruyff_shield', 'Johan Cruyff Shield'],
+        [this.dutchCups?.knvbBeker.championClubId, 'nl_knvb_beker', 'KNVB Beker'],
+        [this.koreanCups?.superCup.championClubId, 'kr_super_cup', 'Korean Super Cup'],
+        [this.koreanCups?.koreaCup.championClubId, 'kr_korea_cup', 'Korea Cup'],
+        [this.englishCups?.communityShield?.championClubId, 'en_community_shield', 'FA Community Shield'],
+        [this.englishCups?.faCup?.championClubId, 'en_fa_cup', 'FA Cup'],
+        [this.englishCups?.carabaoCup?.championClubId, 'en_carabao_cup', 'Carabao Cup'],
+        [this.germanCups?.dflSupercup?.championClubId, 'de_dfl_supercup', 'DFL-Supercup'],
+        [this.germanCups?.dfbPokal?.championClubId, 'de_dfb_pokal', 'DFB-Pokal'],
+        [this.italianCups?.supercoppa?.championClubId, 'it_supercoppa', 'Supercoppa Italiana'],
+        [this.italianCups?.coppaItalia?.championClubId, 'it_coppa_italia', 'Coppa Italia'],
+        [this.spanishCups?.supercopa?.championClubId, 'es_supercopa', 'Supercopa de España'],
+        [this.spanishCups?.copaDelRey?.championClubId, 'es_copa_del_rey', 'Copa del Rey'],
+        [this.brazilianCups?.supercopa?.championClubId, 'br_supercopa', 'Supercopa do Brasil'],
+        [this.brazilianCups?.copaDoBrasil?.championClubId, 'br_copa_do_brasil', 'Copa do Brasil'],
+        [this.saudiCups?.superCup?.championClubId, 'sa_super_cup', 'Saudi Super Cup'],
+        [this.saudiCups?.kingsCup?.championClubId, 'sa_kings_cup', "King's Cup"],
+        [this.moroccoCups?.coupeDuTrone?.championClubId, 'ma_coupe_du_trone', 'Coupe du Trône'],
+        [this.moroccoCups?.coupeExcellence?.championClubId, 'ma_coupe_excellence', "Coupe d'Excellence"],
+        [this.japaneseCups?.emperorsCup?.championClubId, 'jp_emperors_cup', "Emperor's Cup"],
+        [this.japaneseCups?.jLeagueCup?.championClubId, 'jp_jleague_cup', 'J.League Cup'],
+        [this.argentinaCups?.copaArgentina?.championClubId, 'ar_copa_argentina', 'Copa Argentina'],
+        [this.argentinaCups?.trofeoCampeones?.championClubId, 'ar_trofeo_campeones', 'Trofeo de Campeones'],
+        [this.argentinaCups?.supercopaArgentina?.championClubId, 'ar_supercopa_argentina', 'Supercopa Argentina'],
+        [this.argentinaCups?.supercopaInternacional?.championClubId, 'ar_supercopa_internacional', 'Supercopa Internacional'],
+        [this.cup?.championClubId, 'ileague_cup', 'I.League Cup'],
+      ]
+      for (const [winnerId, compId, compName] of cupChamps) {
+        if (!winnerId) continue
+        if (
+          this.awardTrophyImmediately({
+            competitionId: compId,
+            competitionName: compName,
+            winnerClubId: winnerId,
+            category: 'Piala Domestik',
+          })
+        ) {
+          changed = true
+        }
+      }
+
+      this.checkRealTimeCompletedLeaguesAndYouthTrophies()
+      return changed
+    },
+
+    checkRealTimeCompletedLeaguesAndYouthTrophies() {
+      // Youth knockouts & multi-stage championships
+      if (this.germanU19?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'de_u19',
+          competitionName: 'U19 DFB-Nachwuchsliga',
+          winnerClubId: this.germanU19.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.frenchU19?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'fr_u19',
+          competitionName: 'Championnat National U19',
+          winnerClubId: this.frenchU19.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.brazilianU20?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'br_cbf_u20',
+          competitionName: 'CBF Brasileiro U20',
+          winnerClubId: this.brazilianU20.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.argentinaProyeccion?.knockout?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'ar_proyeccion',
+          competitionName: 'Copa LPF Proyección',
+          winnerClubId: this.argentinaProyeccion.knockout.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.brazilianSerieC?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'br_serie_c',
+          competitionName: 'Série C Brasil',
+          winnerClubId: this.brazilianSerieC.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.argentinaPlayoffs?.aperturaChampionId) {
+        this.awardTrophyImmediately({
+          competitionId: 'ar_apertura',
+          competitionName: 'Torneo Apertura (Argentina)',
+          winnerClubId: this.argentinaPlayoffs.aperturaChampionId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.argentinaPlayoffs?.clausuraChampionId) {
+        this.awardTrophyImmediately({
+          competitionId: 'ar_clausura',
+          competitionName: 'Torneo Clausura (Argentina)',
+          winnerClubId: this.argentinaPlayoffs.clausuraChampionId,
+          category: 'Liga Domestik',
+        })
+      }
+      if (this.argentinaPlayoffs?.pnFinal?.championClubId) {
+        this.awardTrophyImmediately({
+          competitionId: 'ar_primera_nacional',
+          competitionName: 'Primera Nacional',
+          winnerClubId: this.argentinaPlayoffs.pnFinal.championClubId,
+          category: 'Liga Domestik',
+        })
+      }
+
+      // Single O(F) pass over fixtures to detect any finished single-table domestic/youth league
+      const hasAnyByComp = new Set<string>()
+      const hasUnplayedByComp = new Set<string>()
+      for (const f of this.fixtures) {
+        hasAnyByComp.add(f.competition)
+        if (!f.played) hasUnplayedByComp.add(f.competition)
+      }
+
+      const singleTableLeagues: Array<[Parameters<typeof this.getSortedStandings>[0], string]> = [
+        ['super_league', 'Super League Indonesia'],
+        ['en_premier_league', 'Premier League'],
+        ['en_championship', 'EFL Championship'],
+        ['en_league_one', 'League One'],
+        ['en_league_two', 'League Two'],
+        ['en_national_league', 'National League'],
+        ['en_national_league_north', 'National League North'],
+        ['en_national_league_south', 'National League South'],
+        ['en_premier_league_2', 'Premier League 2'],
+        ['jp_j1_league', 'J1 League'],
+        ['jp_j2_league', 'J2 League'],
+        ['jp_j3_league', 'J3 League'],
+        ['jp_jfl', 'Japan Football League'],
+        ['es_laliga', 'LaLiga'],
+        ['es_laliga2', 'LaLiga2'],
+        ['es_primera_fed_g1', 'Primera Federación Grupo I'],
+        ['es_primera_fed_g2', 'Primera Federación Grupo II'],
+        ['br_serie_a', 'Série A Brasil'],
+        ['br_serie_b', 'Série B Brasil'],
+        ['it_serie_a', 'Serie A Italia'],
+        ['it_serie_b', 'Serie B Italia'],
+        ['it_serie_c_a', 'Serie C - Girone A'],
+        ['it_serie_c_b', 'Serie C - Girone B'],
+        ['it_serie_c_c', 'Serie C - Girone C'],
+        ['it_primavera_1', 'Primavera 1'],
+        ['de_bundesliga', 'Bundesliga'],
+        ['de_2_bundesliga', '2. Bundesliga'],
+        ['de_3_liga', '3. Liga'],
+        ['fr_ligue_1', 'Ligue 1'],
+        ['fr_ligue_2', 'Ligue 2'],
+        ['fr_ligue_3', 'Ligue 3'],
+        ['fr_national_1_a', 'Championnat National 1 - Grup A'],
+        ['fr_national_1_b', 'Championnat National 1 - Grup B'],
+        ['fr_national_1_c', 'Championnat National 1 - Grup C'],
+        ['nl_eredivisie', 'Eredivisie'],
+        ['nl_eerste_divisie', 'Eerste Divisie'],
+        ['nl_tweede_divisie', 'Tweede Divisie'],
+        ['kr_k_league_2', 'K League 2'],
+        ['kr_k3_league', 'K3 League'],
+        ['kr_k4_league', 'K4 League'],
+        ['sa_pro_league', 'Saudi Pro League'],
+        ['sa_first_division', 'Saudi First Division League'],
+        ['ma_botola_pro', 'Botola Pro Inwi'],
+        ['ma_botola_2', 'Botola Pro 2'],
+      ]
+
+      for (const [compId, title] of singleTableLeagues) {
+        if (!hasAnyByComp.has(compId) || hasUnplayedByComp.has(compId)) continue
+        const champId = this.getSortedStandings(compId)[0]?.clubId
+        if (!champId) continue
+        this.awardTrophyImmediately({
+          competitionId: compId,
+          competitionName: title,
+          winnerClubId: champId,
+          category: 'Liga Domestik',
+        })
+      }
     },
 
     processMonthlyTick() {
@@ -6277,6 +8156,215 @@ export const useGameStore = defineStore('game', {
         const monthlyWages = this.userSquad.reduce((s, p) => s + p.wageWeeklyIdr, 0) * 4
         club.budgetIdr -= Math.round(monthlyWages * 0.25) // net operational cost after sponsors
       }
+    },
+
+    backfillMissingEightCountryAwards(seasons: string[]): number {
+      const targetComps: Array<{ key: AwardCategoryKey; label: string }> = [
+        { key: 'it_serie_a', label: 'Serie A' },
+        { key: 'it_serie_b', label: 'Serie B' },
+        { key: 'it_serie_c_a', label: 'Serie C - Girone A' },
+        { key: 'it_serie_c_b', label: 'Serie C - Girone B' },
+        { key: 'it_serie_c_c', label: 'Serie C - Girone C' },
+        { key: 'it_primavera_1', label: 'Primavera 1' },
+        { key: 'de_bundesliga', label: 'Bundesliga' },
+        { key: 'de_2_bundesliga', label: '2. Bundesliga' },
+        { key: 'de_3_liga', label: '3. Liga' },
+        { key: 'de_u19_nachwuchsliga', label: 'U19 DFB-Nachwuchsliga' },
+        { key: 'fr_ligue_1', label: 'Ligue 1' },
+        { key: 'fr_ligue_2', label: 'Ligue 2' },
+        { key: 'fr_ligue_3', label: 'Ligue 3' },
+        { key: 'fr_national_1', label: 'Championnat National 1' },
+        { key: 'fr_national_u19', label: 'Championnat National U19' },
+        { key: 'nl_eredivisie', label: 'Eredivisie' },
+        { key: 'nl_eerste_divisie', label: 'Eerste Divisie' },
+        { key: 'nl_tweede_divisie', label: 'Tweede Divisie' },
+        { key: 'nl_o21', label: 'O21 Divisie 1' },
+        { key: 'kr_k_league_1', label: 'K League 1' },
+        { key: 'kr_k_league_2', label: 'K League 2' },
+        { key: 'kr_k3_league', label: 'K3 League' },
+        { key: 'kr_k4_league', label: 'K4 League' },
+        { key: 'sa_pro_league', label: 'Saudi Pro League' },
+        { key: 'sa_first_division', label: 'Saudi First Division League' },
+        { key: 'ma_botola_pro', label: 'Botola Pro Inwi' },
+        { key: 'ma_botola_2', label: 'Botola Pro 2' },
+        { key: 'ar_liga_profesional', label: 'Liga Profesional de Fútbol' },
+        { key: 'ar_primera_nacional', label: 'Primera Nacional' },
+        { key: 'ar_proyeccion', label: 'Copa LPF Proyección Clausura' },
+      ]
+
+      const clubMap = new Map<string, Club>(toRaw(this.clubs).map((c) => [c.id, c]))
+      const existingArchiveKeys = new Set(
+        this.seasonAwards.map((a) => `${a.competition}:${a.season}`)
+      )
+      let added = 0
+
+      for (const seasonLabel of seasons) {
+        for (const comp of targetComps) {
+          if (existingArchiveKeys.has(`${comp.key}:${seasonLabel}`)) continue
+
+          const candidates: Array<{
+            p: Player
+            c: Club
+            apps: number
+            minutes: number
+            goals: number
+            assists: number
+            cleanSheets: number
+            avgRating: number
+            bestScore: number
+            ageInSeason: number
+          }> = []
+
+          for (const p of toRaw(this.players)) {
+            const row = p.careerHistory?.find(
+              (r) => r.season === seasonLabel && r.apps > 0 && r.clubId
+            )
+            if (!row || !row.clubId) continue
+            const c = clubMap.get(row.clubId)
+            if (!c || c.league !== comp.key) continue
+            const goals = p.position !== 'GK' ? row.goalsOrConceded : 0
+            const assists = row.assists ?? 0
+            const cleanSheets = row.cleanSheets ?? 0
+            const avgRating = row.avgRating ?? 0
+            const bestScore = avgRating * 10 + goals * 0.45 + assists * 0.35
+            candidates.push({
+              p,
+              c,
+              apps: row.apps,
+              minutes: row.apps * 80,
+              goals,
+              assists,
+              cleanSheets,
+              avgRating,
+              bestScore,
+              ageInSeason: Math.max(15, p.age - 1),
+            })
+          }
+
+          if (candidates.length === 0) continue
+
+          const toEntry = (
+            item: (typeof candidates)[number] | undefined,
+            value: number
+          ): AwardPlayerEntry | null =>
+            item
+              ? {
+                  playerId: item.p.id,
+                  playerName: item.p.name,
+                  clubId: item.c.id,
+                  clubName: item.c.name,
+                  position: item.p.position,
+                  age: item.ageInSeason,
+                  value,
+                  avgRating: item.avgRating,
+                  apps: item.apps,
+                  goals: item.goals,
+                  assists: item.assists,
+                  cleanSheets: item.cleanSheets,
+                }
+              : null
+
+          const topScorerItem = [...candidates]
+            .filter((x) => x.goals > 0)
+            .sort((a, b) => b.goals - a.goals || a.apps - b.apps)[0]
+          const topAssistItem = [...candidates]
+            .filter((x) => x.assists > 0)
+            .sort((a, b) => b.assists - a.assists || a.apps - b.apps)[0]
+          const eligible = candidates.filter((x) => x.apps >= 5)
+          const pool = eligible.length > 0 ? eligible : candidates
+          const bestPlayerItem = [...pool].sort((a, b) => b.bestScore - a.bestScore)[0]
+          const bestGkItem = [...pool]
+            .filter((x) => x.p.position === 'GK')
+            .sort((a, b) => b.cleanSheets * 1.6 + b.avgRating * 3 - (a.cleanSheets * 1.6 + a.avgRating * 3))[0]
+          const bestU23Item = [...pool]
+            .filter((x) => x.ageInSeason <= 23)
+            .sort((a, b) => b.bestScore - a.bestScore)[0]
+
+          const pickedIds = new Set<string>()
+          const pickBest = (
+            slotLabel: string,
+            preferredPositions: string[],
+            fallbackPositions: string[]
+          ): TopXIEntry | null => {
+            const sorted = [...pool].sort((a, b) => b.bestScore - a.bestScore)
+            const match =
+              sorted.find((x) => !pickedIds.has(x.p.id) && preferredPositions.includes(x.p.position)) ??
+              sorted.find((x) => !pickedIds.has(x.p.id) && fallbackPositions.includes(x.p.position)) ??
+              sorted.find((x) => !pickedIds.has(x.p.id))
+            if (!match) return null
+            pickedIds.add(match.p.id)
+            return {
+              slotLabel,
+              playerId: match.p.id,
+              playerName: match.p.name,
+              clubId: match.c.id,
+              clubName: match.c.name,
+              position: match.p.position,
+              avgRating: match.avgRating,
+              goals: match.goals,
+              assists: match.assists,
+            }
+          }
+
+          const xiSlots: Array<{ slot: string; pref: string[]; fall: string[] }> = [
+            { slot: 'GK', pref: ['GK'], fall: ['GK'] },
+            { slot: 'LB', pref: ['LB'], fall: ['CB', 'RB', 'WM'] },
+            { slot: 'CB', pref: ['CB'], fall: ['LB', 'RB', 'DM'] },
+            { slot: 'CB', pref: ['CB'], fall: ['LB', 'RB', 'DM'] },
+            { slot: 'RB', pref: ['RB'], fall: ['CB', 'LB', 'WM'] },
+            { slot: 'CM', pref: ['DM', 'CM'], fall: ['AM', 'WM'] },
+            { slot: 'CM', pref: ['CM', 'AM'], fall: ['DM', 'WM'] },
+            { slot: 'CM', pref: ['CM', 'AM', 'DM'], fall: ['WM', 'LW', 'RW'] },
+            { slot: 'LW', pref: ['LW', 'WM'], fall: ['AM', 'ST', 'RW'] },
+            { slot: 'ST', pref: ['ST'], fall: ['LW', 'RW', 'AM'] },
+            { slot: 'RW', pref: ['RW', 'WM'], fall: ['AM', 'ST', 'LW'] },
+          ]
+          const topXI = xiSlots
+            .map((s) => pickBest(s.slot, s.pref, s.fall))
+            .filter((x): x is TopXIEntry => x !== null)
+
+          const addBackfillAchievement = (p: Player, awardType: string, title: string, clubName: string) => {
+            const awardKey = `${comp.key}:${seasonLabel}:${awardType}:${p.id}`
+            if (!p.achievements.some((a) => a.id === awardKey)) {
+              p.achievements.unshift({
+                id: awardKey,
+                title,
+                clubId: p.clubId,
+                clubName,
+                season: seasonLabel,
+                category: 'Individu',
+                kind: 'individual',
+              })
+            }
+          }
+
+          if (topScorerItem) addBackfillAchievement(topScorerItem.p, 'top_scorer', `Top Skor ${comp.label}`, topScorerItem.c.name)
+          if (topAssistItem) addBackfillAchievement(topAssistItem.p, 'top_assist', `Top Asis ${comp.label}`, topAssistItem.c.name)
+          if (bestPlayerItem) addBackfillAchievement(bestPlayerItem.p, 'best_player', `Pemain Terbaik ${comp.label}`, bestPlayerItem.c.name)
+          if (bestGkItem) addBackfillAchievement(bestGkItem.p, 'best_gk', `Kiper Terbaik ${comp.label}`, bestGkItem.c.name)
+          if (bestU23Item) addBackfillAchievement(bestU23Item.p, 'best_u23', `Pemain U-23 Terbaik ${comp.label}`, bestU23Item.c.name)
+          for (const xi of topXI) {
+            const p = this.players.find((pl) => pl.id === xi.playerId)
+            if (p) addBackfillAchievement(p, 'top_xi', `Top XI ${comp.label}`, xi.clubName)
+          }
+
+          this.seasonAwards.unshift({
+            season: seasonLabel,
+            competition: comp.key,
+            competitionLabel: comp.label,
+            topScorer: toEntry(topScorerItem, topScorerItem?.goals ?? 0),
+            topAssist: toEntry(topAssistItem, topAssistItem?.assists ?? 0),
+            bestPlayer: toEntry(bestPlayerItem, bestPlayerItem?.avgRating ?? 0),
+            bestGoalkeeper: toEntry(bestGkItem, bestGkItem?.cleanSheets ?? 0),
+            bestU23: toEntry(bestU23Item, bestU23Item?.avgRating ?? 0),
+            topXI,
+          })
+          existingArchiveKeys.add(`${comp.key}:${seasonLabel}`)
+          added += 1
+        }
+      }
+
+      return added
     },
 
     computeCompetitionAwards(
@@ -6317,14 +8405,70 @@ export const useGameStore = defineStore('game', {
         { key: 'br_copa_do_brasil', label: 'Copa do Brasil' },
         { key: 'br_supercopa', label: 'Supercopa do Brasil' },
         { key: 'br_cbf_u20', label: 'CBF Brasileiro U20' },
+        { key: 'it_serie_a', label: 'Serie A' },
+        { key: 'it_serie_b', label: 'Serie B' },
+        { key: 'it_serie_c_a', label: 'Serie C - Girone A' },
+        { key: 'it_serie_c_b', label: 'Serie C - Girone B' },
+        { key: 'it_serie_c_c', label: 'Serie C - Girone C' },
+        { key: 'it_coppa_italia', label: 'Coppa Italia' },
+        { key: 'it_supercoppa', label: 'Supercoppa Italiana' },
+        { key: 'it_primavera_1', label: 'Primavera 1' },
+        { key: 'de_bundesliga', label: 'Bundesliga' },
+        { key: 'de_2_bundesliga', label: '2. Bundesliga' },
+        { key: 'de_3_liga', label: '3. Liga' },
+        { key: 'de_dfb_pokal', label: 'DFB-Pokal' },
+        { key: 'de_dfl_supercup', label: 'DFL-Supercup' },
+        { key: 'de_u19_nachwuchsliga', label: 'U19 DFB-Nachwuchsliga' },
+        { key: 'fr_ligue_1', label: 'Ligue 1' },
+        { key: 'fr_ligue_2', label: 'Ligue 2' },
+        { key: 'fr_ligue_3', label: 'Ligue 3' },
+        { key: 'fr_national_1', label: 'Championnat National 1' },
+        { key: 'fr_coupe_de_france', label: 'Coupe de France' },
+        { key: 'fr_trophee_des_champions', label: 'Trophée des Champions' },
+        { key: 'fr_national_u19', label: 'Championnat National U19' },
+        { key: 'nl_eredivisie', label: 'Eredivisie' },
+        { key: 'nl_eerste_divisie', label: 'Eerste Divisie' },
+        { key: 'nl_tweede_divisie', label: 'Tweede Divisie' },
+        { key: 'nl_knvb_beker', label: 'KNVB Beker' },
+        { key: 'nl_johan_cruyff_shield', label: 'Johan Cruyff Shield' },
+        { key: 'nl_o21', label: 'O21 Divisie 1' },
+        { key: 'kr_k_league_1', label: 'K League 1' },
+        { key: 'kr_k_league_2', label: 'K League 2' },
+        { key: 'kr_k3_league', label: 'K3 League' },
+        { key: 'kr_k4_league', label: 'K4 League' },
+        { key: 'kr_korea_cup', label: 'Korea Cup' },
+        { key: 'kr_super_cup', label: 'Korean Super Cup' },
+        { key: 'sa_pro_league', label: 'Saudi Pro League' },
+        { key: 'sa_first_division', label: 'Saudi First Division League' },
+        { key: 'sa_kings_cup', label: "King's Cup" },
+        { key: 'sa_super_cup', label: 'Saudi Super Cup' },
+        { key: 'ma_botola_pro', label: 'Botola Pro Inwi' },
+        { key: 'ma_botola_2', label: 'Botola Pro 2' },
+        { key: 'ma_coupe_du_trone', label: 'Coupe du Trône' },
+        { key: 'ma_coupe_excellence', label: "Coupe d'Excellence" },
+        { key: 'ar_liga_profesional', label: 'Liga Profesional de Fútbol' },
+        { key: 'ar_primera_nacional', label: 'Primera Nacional' },
+        { key: 'ar_copa_argentina', label: 'Copa Argentina' },
+        { key: 'ar_trofeo_campeones', label: 'Trofeo de Campeones' },
+        { key: 'ar_supercopa_argentina', label: 'Supercopa Argentina' },
+        { key: 'ar_supercopa_internacional', label: 'Supercopa Internacional' },
+        { key: 'ar_proyeccion', label: 'Copa LPF Proyección Clausura' },
       ]
 
       const awardBonusMap = new Map<string, number>()
-      const addAchievement = (p: Player, title: string, clubName: string, bonusPct: number) => {
-        const achId = `award_${seasonLabel}_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
-        if (!p.achievements.some((a) => a.id === achId)) {
+      const addAchievement = (
+        p: Player,
+        compId: string,
+        awardType: string,
+        title: string,
+        clubName: string,
+        bonusPct: number
+      ) => {
+        const awardKey = `${compId}:${seasonLabel}:${awardType}:${p.id}`
+        const legacyAchId = `award_${seasonLabel}_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
+        if (!p.achievements.some((a) => a.id === awardKey || a.id === legacyAchId)) {
           p.achievements.unshift({
-            id: achId,
+            id: awardKey,
             title,
             clubId: p.clubId,
             clubName,
@@ -6356,7 +8500,25 @@ export const useGameStore = defineStore('game', {
           comp.key === 'en_fa_cup' ||
           comp.key === 'en_carabao_cup' ||
           comp.key === 'jp_jleague_cup' ||
-          comp.key === 'jp_emperors_cup'
+          comp.key === 'jp_emperors_cup' ||
+          comp.key === 'it_coppa_italia' ||
+          comp.key === 'it_supercoppa' ||
+          comp.key === 'de_dfb_pokal' ||
+          comp.key === 'de_dfl_supercup' ||
+          comp.key === 'fr_coupe_de_france' ||
+          comp.key === 'fr_trophee_des_champions' ||
+          comp.key === 'nl_knvb_beker' ||
+          comp.key === 'nl_johan_cruyff_shield' ||
+          comp.key === 'kr_korea_cup' ||
+          comp.key === 'kr_super_cup' ||
+          comp.key === 'sa_kings_cup' ||
+          comp.key === 'sa_super_cup' ||
+          comp.key === 'ma_coupe_du_trone' ||
+          comp.key === 'ma_coupe_excellence' ||
+          comp.key === 'ar_copa_argentina' ||
+          comp.key === 'ar_trofeo_campeones' ||
+          comp.key === 'ar_supercopa_argentina' ||
+          comp.key === 'ar_supercopa_internacional'
         const minApps = isCup ? 2 : 5
 
         const candidates: Array<{
@@ -6388,7 +8550,26 @@ export const useGameStore = defineStore('game', {
                       ? c.league === 'jp_j1_league' || c.league === 'jp_j2_league' || c.league === 'jp_j3_league'
                       : comp.key === 'jp_emperors_cup'
                         ? c.league.startsWith('jp_')
-                        : comp.key === c.league
+                        : comp.key === 'it_coppa_italia' || comp.key === 'it_supercoppa'
+                          ? c.league.startsWith('it_') && c.league !== 'it_primavera_1'
+                          : comp.key === 'de_dfb_pokal' || comp.key === 'de_dfl_supercup'
+                            ? c.league.startsWith('de_') && c.league !== 'de_u19_nachwuchsliga'
+                            : comp.key === 'fr_coupe_de_france' || comp.key === 'fr_trophee_des_champions'
+                              ? c.league.startsWith('fr_') && c.league !== 'fr_national_u19'
+                              : comp.key === 'nl_knvb_beker' || comp.key === 'nl_johan_cruyff_shield'
+                                ? c.league.startsWith('nl_') && c.league !== 'nl_o21'
+                                : comp.key === 'kr_korea_cup' || comp.key === 'kr_super_cup'
+                                  ? c.league.startsWith('kr_')
+                                  : comp.key === 'sa_kings_cup' || comp.key === 'sa_super_cup'
+                                    ? c.league.startsWith('sa_')
+                                    : comp.key === 'ma_coupe_du_trone' || comp.key === 'ma_coupe_excellence'
+                                      ? c.league.startsWith('ma_')
+                                      : comp.key === 'ar_copa_argentina' ||
+                                          comp.key === 'ar_trofeo_campeones' ||
+                                          comp.key === 'ar_supercopa_argentina' ||
+                                          comp.key === 'ar_supercopa_internacional'
+                                        ? c.league.startsWith('ar_') && c.league !== 'ar_proyeccion'
+                                        : comp.key === c.league
           if (!matchesComp) continue
           const clubPlayers = playersByClubId.get(c.id)
           if (!clubPlayers) continue
@@ -6497,14 +8678,14 @@ export const useGameStore = defineStore('game', {
           .filter((x): x is TopXIEntry => x !== null)
 
         // Grant Individual Achievements & Market Value Bonus
-        if (topScorerItem) addAchievement(topScorerItem.p, `Top Skor ${comp.label}`, topScorerItem.c.name, 0.08)
-        if (topAssistItem) addAchievement(topAssistItem.p, `Top Asis ${comp.label}`, topAssistItem.c.name, 0.07)
-        if (bestPlayerItem) addAchievement(bestPlayerItem.p, `Pemain Terbaik ${comp.label}`, bestPlayerItem.c.name, 0.1)
-        if (bestGkItem) addAchievement(bestGkItem.p, `Kiper Terbaik ${comp.label}`, bestGkItem.c.name, 0.08)
-        if (bestU23Item) addAchievement(bestU23Item.p, `Pemain U-23 Terbaik ${comp.label}`, bestU23Item.c.name, 0.08)
+        if (topScorerItem) addAchievement(topScorerItem.p, comp.key, 'top_scorer', `Top Skor ${comp.label}`, topScorerItem.c.name, 0.08)
+        if (topAssistItem) addAchievement(topAssistItem.p, comp.key, 'top_assist', `Top Asis ${comp.label}`, topAssistItem.c.name, 0.07)
+        if (bestPlayerItem) addAchievement(bestPlayerItem.p, comp.key, 'best_player', `Pemain Terbaik ${comp.label}`, bestPlayerItem.c.name, 0.1)
+        if (bestGkItem) addAchievement(bestGkItem.p, comp.key, 'best_gk', `Kiper Terbaik ${comp.label}`, bestGkItem.c.name, 0.08)
+        if (bestU23Item) addAchievement(bestU23Item.p, comp.key, 'best_u23', `Pemain U-23 Terbaik ${comp.label}`, bestU23Item.c.name, 0.08)
         for (const xi of topXI) {
           const p = this.players.find((pl) => pl.id === xi.playerId)
-          if (p) addAchievement(p, `Top XI ${comp.label}`, xi.clubName, 0.04)
+          if (p) addAchievement(p, comp.key, 'top_xi', `Top XI ${comp.label}`, xi.clubName, 0.04)
         }
 
         results.push({
@@ -6600,7 +8781,13 @@ export const useGameStore = defineStore('game', {
       const superChampClub = this.clubs.find((c) => c.id === superChampId)
       if (superChampClub) {
         superChampClub.budgetIdr += 8_000_000_000
-        this.awardClubTrophy(superChampClub, 'Super League Indonesia', 'Liga Domestik', true, this.seasonLabel)
+        this.awardTrophyImmediately({
+          competitionId: 'super_league',
+          competitionName: 'Super League Indonesia',
+          season: this.seasonLabel,
+          winnerClubId: superChampClub.id,
+          category: 'Liga Domestik',
+        })
         if (superChampClub.id === this.manager.clubId) {
           this.manager.trophies.push(`Super League ${this.seasonLabel}`)
           this.manager.reputation = Math.min(99, this.manager.reputation + 10)
@@ -6669,6 +8856,25 @@ export const useGameStore = defineStore('game', {
         de_dfb_pokal: this.germanCups?.dfbPokal.championClubId ?? '',
         de_dfl_supercup: this.germanCups?.dflSupercup.championClubId ?? '',
         de_u19_nachwuchsliga: this.germanU19?.championClubId ?? '',
+        fr_ligue_1: this.getSortedStandings('fr_ligue_1')[0]?.clubId ?? '',
+        fr_ligue_2: this.getSortedStandings('fr_ligue_2')[0]?.clubId ?? '',
+        fr_ligue_3: this.getSortedStandings('fr_ligue_3')[0]?.clubId ?? '',
+        fr_national_1: this.getSortedStandings('fr_national_1_a')[0]?.clubId ?? '',
+        fr_coupe_de_france: this.frenchCups?.coupeDeFrance.championClubId ?? '',
+        fr_trophee_des_champions: this.frenchCups?.tropheeDesChampions.championClubId ?? '',
+        fr_national_u19: this.frenchU19?.championClubId ?? '',
+        nl_eredivisie: this.getSortedStandings('nl_eredivisie')[0]?.clubId ?? '',
+        nl_eerste_divisie: this.getSortedStandings('nl_eerste_divisie')[0]?.clubId ?? '',
+        nl_tweede_divisie: this.getSortedStandings('nl_tweede_divisie')[0]?.clubId ?? '',
+        nl_knvb_beker: this.dutchCups?.knvbBeker.championClubId ?? '',
+        nl_johan_cruyff_shield: this.dutchCups?.johanCruyffShield.championClubId ?? '',
+        nl_o21: this.dutchO21?.championClubId ?? '',
+        kr_k_league_1: this.getSortedStandings('kr_k_league_1')[0]?.clubId ?? '',
+        kr_k_league_2: this.getSortedStandings('kr_k_league_2')[0]?.clubId ?? '',
+        kr_k3_league: this.getSortedStandings('kr_k3_league')[0]?.clubId ?? '',
+        kr_k4_league: this.getSortedStandings('kr_k4_league')[0]?.clubId ?? '',
+        kr_korea_cup: this.koreanCups?.koreaCup.championClubId ?? '',
+        kr_super_cup: this.koreanCups?.superCup.championClubId ?? '',
         sa_pro_league: this.getSortedStandings('sa_pro_league')[0]?.clubId ?? '',
         sa_first_division: this.getSortedStandings('sa_first_division')[0]?.clubId ?? '',
         sa_first_division_playoff: this.saudiPlayoffs?.winnerClubId ?? '',
@@ -6691,54 +8897,72 @@ export const useGameStore = defineStore('game', {
       })
       this.seasonAwards.unshift(...competitionAwards)
 
-      // Award league & development trophies to champions (idempotent via awardClubTrophy)
-      const leagueTrophyEntries: Array<[string | undefined | null, string, ClubTrophyCategory]> = [
-        [promotedToSuper[0] ? (finalFix?.winnerClubId ?? promotedToSuper[0]) : undefined, 'Championship Indonesia', 'Liga Domestik'],
-        [promotedToChamp[0], 'Liga Nusantara', 'Liga Domestik'],
-        [this.getSortedStandings('en_premier_league')[0]?.clubId, 'Premier League', 'Liga Domestik'],
-        [this.getSortedStandings('en_championship')[0]?.clubId, 'EFL Championship', 'Liga Domestik'],
-        [this.getSortedStandings('en_league_one')[0]?.clubId, 'League One', 'Liga Domestik'],
-        [this.getSortedStandings('en_league_two')[0]?.clubId, 'League Two', 'Liga Domestik'],
-        [this.getSortedStandings('en_national_league')[0]?.clubId, 'National League', 'Liga Domestik'],
-        [this.getSortedStandings('en_national_league_north')[0]?.clubId, 'National League North', 'Liga Domestik'],
-        [this.getSortedStandings('en_national_league_south')[0]?.clubId, 'National League South', 'Liga Domestik'],
-        [this.getSortedStandings('en_premier_league_2')[0]?.clubId, 'Premier League 2', 'Liga Domestik'],
-        [this.getSortedStandings('jp_j1_league')[0]?.clubId, 'J1 League', 'Liga Domestik'],
-        [this.getSortedStandings('jp_j2_league')[0]?.clubId, 'J2 League', 'Liga Domestik'],
-        [this.getSortedStandings('jp_j3_league')[0]?.clubId, 'J3 League', 'Liga Domestik'],
-        [this.getSortedStandings('jp_jfl')[0]?.clubId, 'Japan Football League', 'Liga Domestik'],
-        [this.getSortedStandings('es_laliga')[0]?.clubId, 'LaLiga', 'Liga Domestik'],
-        [this.getSortedStandings('es_laliga2')[0]?.clubId, 'LaLiga2', 'Liga Domestik'],
-        [this.getSortedStandings('es_primera_fed_g1')[0]?.clubId, 'Primera Federación Grupo I', 'Liga Domestik'],
-        [this.getSortedStandings('es_primera_fed_g2')[0]?.clubId, 'Primera Federación Grupo II', 'Liga Domestik'],
-        [this.getSortedStandings('br_serie_a')[0]?.clubId, 'Série A Brasil', 'Liga Domestik'],
-        [this.getSortedStandings('br_serie_b')[0]?.clubId, 'Série B Brasil', 'Liga Domestik'],
-        [this.brazilianSerieC?.championClubId ?? this.getSortedStandings('br_serie_c_a')[0]?.clubId, 'Série C Brasil', 'Liga Domestik'],
-        [this.brazilianU20?.championClubId ?? this.getSortedStandings('br_cbf_u20')[0]?.clubId, 'CBF Brasileiro U20', 'Liga Domestik'],
-        [this.getSortedStandings('it_serie_a')[0]?.clubId, 'Serie A Italia', 'Liga Domestik'],
-        [this.getSortedStandings('it_serie_b')[0]?.clubId, 'Serie B Italia', 'Liga Domestik'],
-        [this.getSortedStandings('it_serie_c_a')[0]?.clubId, 'Serie C - Girone A', 'Liga Domestik'],
-        [this.getSortedStandings('it_serie_c_b')[0]?.clubId, 'Serie C - Girone B', 'Liga Domestik'],
-        [this.getSortedStandings('it_serie_c_c')[0]?.clubId, 'Serie C - Girone C', 'Liga Domestik'],
-        [this.getSortedStandings('it_primavera_1')[0]?.clubId, 'Primavera 1', 'Liga Domestik'],
-        [this.getSortedStandings('de_bundesliga')[0]?.clubId, 'Bundesliga', 'Liga Domestik'],
-        [this.getSortedStandings('de_2_bundesliga')[0]?.clubId, '2. Bundesliga', 'Liga Domestik'],
-        [this.getSortedStandings('de_3_liga')[0]?.clubId, '3. Liga', 'Liga Domestik'],
-        [this.germanU19?.championClubId, 'U19 DFB-Nachwuchsliga', 'Liga Domestik'],
-        [this.getSortedStandings('sa_pro_league')[0]?.clubId, 'Saudi Pro League', 'Liga Domestik'],
-        [this.getSortedStandings('sa_first_division')[0]?.clubId, 'Saudi First Division League', 'Liga Domestik'],
-        [this.getSortedStandings('ma_botola_pro')[0]?.clubId, 'Botola Pro Inwi', 'Liga Domestik'],
-        [this.getSortedStandings('ma_botola_2')[0]?.clubId, 'Botola Pro 2', 'Liga Domestik'],
-        [this.argentinaPlayoffs?.aperturaChampionId, 'Torneo Apertura (Argentina)', 'Liga Domestik'],
-        [this.argentinaPlayoffs?.clausuraChampionId, 'Torneo Clausura (Argentina)', 'Liga Domestik'],
-        [this.argentinaPlayoffs?.pnFinal.championClubId, 'Primera Nacional', 'Liga Domestik'],
+      // Award league & development trophies to champions (idempotent via awardTrophyImmediately)
+      const leagueTrophyEntries: Array<[string, string | undefined | null, string, ClubTrophyCategory]> = [
+        ['id_championship', promotedToSuper[0] ? (finalFix?.winnerClubId ?? promotedToSuper[0]) : undefined, 'Championship Indonesia', 'Liga Domestik'],
+        ['id_liga_nusantara', promotedToChamp[0], 'Liga Nusantara', 'Liga Domestik'],
+        ['en_premier_league', this.getSortedStandings('en_premier_league')[0]?.clubId, 'Premier League', 'Liga Domestik'],
+        ['en_championship', this.getSortedStandings('en_championship')[0]?.clubId, 'EFL Championship', 'Liga Domestik'],
+        ['en_league_one', this.getSortedStandings('en_league_one')[0]?.clubId, 'League One', 'Liga Domestik'],
+        ['en_league_two', this.getSortedStandings('en_league_two')[0]?.clubId, 'League Two', 'Liga Domestik'],
+        ['en_national_league', this.getSortedStandings('en_national_league')[0]?.clubId, 'National League', 'Liga Domestik'],
+        ['en_national_league_north', this.getSortedStandings('en_national_league_north')[0]?.clubId, 'National League North', 'Liga Domestik'],
+        ['en_national_league_south', this.getSortedStandings('en_national_league_south')[0]?.clubId, 'National League South', 'Liga Domestik'],
+        ['en_premier_league_2', this.getSortedStandings('en_premier_league_2')[0]?.clubId, 'Premier League 2', 'Liga Domestik'],
+        ['jp_j1_league', this.getSortedStandings('jp_j1_league')[0]?.clubId, 'J1 League', 'Liga Domestik'],
+        ['jp_j2_league', this.getSortedStandings('jp_j2_league')[0]?.clubId, 'J2 League', 'Liga Domestik'],
+        ['jp_j3_league', this.getSortedStandings('jp_j3_league')[0]?.clubId, 'J3 League', 'Liga Domestik'],
+        ['jp_jfl', this.getSortedStandings('jp_jfl')[0]?.clubId, 'Japan Football League', 'Liga Domestik'],
+        ['es_laliga', this.getSortedStandings('es_laliga')[0]?.clubId, 'LaLiga', 'Liga Domestik'],
+        ['es_laliga2', this.getSortedStandings('es_laliga2')[0]?.clubId, 'LaLiga2', 'Liga Domestik'],
+        ['es_primera_fed_g1', this.getSortedStandings('es_primera_fed_g1')[0]?.clubId, 'Primera Federación Grupo I', 'Liga Domestik'],
+        ['es_primera_fed_g2', this.getSortedStandings('es_primera_fed_g2')[0]?.clubId, 'Primera Federación Grupo II', 'Liga Domestik'],
+        ['br_serie_a', this.getSortedStandings('br_serie_a')[0]?.clubId, 'Série A Brasil', 'Liga Domestik'],
+        ['br_serie_b', this.getSortedStandings('br_serie_b')[0]?.clubId, 'Série B Brasil', 'Liga Domestik'],
+        ['br_serie_c', this.brazilianSerieC?.championClubId ?? this.getSortedStandings('br_serie_c_a')[0]?.clubId, 'Série C Brasil', 'Liga Domestik'],
+        ['br_cbf_u20', this.brazilianU20?.championClubId ?? this.getSortedStandings('br_cbf_u20')[0]?.clubId, 'CBF Brasileiro U20', 'Liga Domestik'],
+        ['it_serie_a', this.getSortedStandings('it_serie_a')[0]?.clubId, 'Serie A Italia', 'Liga Domestik'],
+        ['it_serie_b', this.getSortedStandings('it_serie_b')[0]?.clubId, 'Serie B Italia', 'Liga Domestik'],
+        ['it_serie_c_a', this.getSortedStandings('it_serie_c_a')[0]?.clubId, 'Serie C - Girone A', 'Liga Domestik'],
+        ['it_serie_c_b', this.getSortedStandings('it_serie_c_b')[0]?.clubId, 'Serie C - Girone B', 'Liga Domestik'],
+        ['it_serie_c_c', this.getSortedStandings('it_serie_c_c')[0]?.clubId, 'Serie C - Girone C', 'Liga Domestik'],
+        ['it_primavera_1', this.getSortedStandings('it_primavera_1')[0]?.clubId, 'Primavera 1', 'Liga Domestik'],
+        ['de_bundesliga', this.getSortedStandings('de_bundesliga')[0]?.clubId, 'Bundesliga', 'Liga Domestik'],
+        ['de_2_bundesliga', this.getSortedStandings('de_2_bundesliga')[0]?.clubId, '2. Bundesliga', 'Liga Domestik'],
+        ['de_3_liga', this.getSortedStandings('de_3_liga')[0]?.clubId, '3. Liga', 'Liga Domestik'],
+        ['de_u19', this.germanU19?.championClubId, 'U19 DFB-Nachwuchsliga', 'Liga Domestik'],
+        ['fr_ligue_1', this.getSortedStandings('fr_ligue_1')[0]?.clubId, 'Ligue 1', 'Liga Domestik'],
+        ['fr_ligue_2', this.getSortedStandings('fr_ligue_2')[0]?.clubId, 'Ligue 2', 'Liga Domestik'],
+        ['fr_ligue_3', this.getSortedStandings('fr_ligue_3')[0]?.clubId, 'Ligue 3', 'Liga Domestik'],
+        ['fr_national_1_a', this.getSortedStandings('fr_national_1_a')[0]?.clubId, 'Championnat National 1 - Grup A', 'Liga Domestik'],
+        ['fr_national_1_b', this.getSortedStandings('fr_national_1_b')[0]?.clubId, 'Championnat National 1 - Grup B', 'Liga Domestik'],
+        ['fr_national_1_c', this.getSortedStandings('fr_national_1_c')[0]?.clubId, 'Championnat National 1 - Grup C', 'Liga Domestik'],
+        ['fr_u19', this.frenchU19?.championClubId, 'Championnat National U19', 'Liga Domestik'],
+        ['nl_eredivisie', this.getSortedStandings('nl_eredivisie')[0]?.clubId, 'Eredivisie', 'Liga Domestik'],
+        ['nl_eerste_divisie', this.getSortedStandings('nl_eerste_divisie')[0]?.clubId, 'Eerste Divisie', 'Liga Domestik'],
+        ['nl_tweede_divisie', this.getSortedStandings('nl_tweede_divisie')[0]?.clubId, 'Tweede Divisie', 'Liga Domestik'],
+        ['nl_o21', this.dutchO21?.championClubId, 'O21 Divisie 1', 'Liga Domestik'],
+        ['kr_k_league_1', this.getSortedStandings('kr_k_league_1')[0]?.clubId, 'K League 1', 'Liga Domestik'],
+        ['kr_k_league_2', this.getSortedStandings('kr_k_league_2')[0]?.clubId, 'K League 2', 'Liga Domestik'],
+        ['kr_k3_league', this.getSortedStandings('kr_k3_league')[0]?.clubId, 'K3 League', 'Liga Domestik'],
+        ['kr_k4_league', this.getSortedStandings('kr_k4_league')[0]?.clubId, 'K4 League', 'Liga Domestik'],
+        ['sa_pro_league', this.getSortedStandings('sa_pro_league')[0]?.clubId, 'Saudi Pro League', 'Liga Domestik'],
+        ['sa_first_division', this.getSortedStandings('sa_first_division')[0]?.clubId, 'Saudi First Division League', 'Liga Domestik'],
+        ['ma_botola_pro', this.getSortedStandings('ma_botola_pro')[0]?.clubId, 'Botola Pro Inwi', 'Liga Domestik'],
+        ['ma_botola_2', this.getSortedStandings('ma_botola_2')[0]?.clubId, 'Botola Pro 2', 'Liga Domestik'],
+        ['ar_apertura', this.argentinaPlayoffs?.aperturaChampionId, 'Torneo Apertura (Argentina)', 'Liga Domestik'],
+        ['ar_clausura', this.argentinaPlayoffs?.clausuraChampionId, 'Torneo Clausura (Argentina)', 'Liga Domestik'],
+        ['ar_primera_nacional', this.argentinaPlayoffs?.pnFinal.championClubId, 'Primera Nacional', 'Liga Domestik'],
       ]
-      for (const [cid, title, cat] of leagueTrophyEntries) {
+      for (const [compId, cid, title, cat] of leagueTrophyEntries) {
         if (!cid) continue
-        const rawClub = this.clubMap[cid]
-        if (!rawClub) continue
-        const targetClub = rawClub.parentClubId ? (this.clubMap[rawClub.parentClubId] ?? rawClub) : rawClub
-        this.awardClubTrophy(targetClub, title, cat, true, this.seasonLabel)
+        this.awardTrophyImmediately({
+          competitionId: compId,
+          competitionName: title,
+          season: this.seasonLabel,
+          winnerClubId: cid,
+          category: cat,
+        })
       }
 
       const summary: SeasonSummary = {
@@ -6963,6 +9187,112 @@ export const useGameStore = defineStore('game', {
         bundesligaRunnerUpId: deBundesligaTable[1]?.clubId ?? 'de-leverkusen',
         dfbPokalChampionId: this.germanCups?.dfbPokal.championClubId ?? 'de-stuttgart',
         bundesligaTop8Ids: deBundesligaTable.slice(0, 8).map((r) => r.clubId),
+      }
+
+      // French Pyramid Tables & Promotion/Relegation (including Barrage 2 Leg & Reserve No-Promotion)
+      const frL1Table = this.getSortedStandings('fr_ligue_1')
+      const frL2Table = this.getSortedStandings('fr_ligue_2')
+      const frL3Table = this.getSortedStandings('fr_ligue_3')
+      const frN1ATable = this.getSortedStandings('fr_national_1_a')
+      const frN1BTable = this.getSortedStandings('fr_national_1_b')
+      const frN1CTable = this.getSortedStandings('fr_national_1_c')
+      const fr1Rel = frL1Table.slice(-2).map((r) => r.clubId)
+      const fr2Pro = [frL2Table[0]?.clubId, frL2Table[1]?.clubId].filter((id): id is string => Boolean(id))
+      const frL1_16 = frL1Table[15]?.clubId
+      const frL2_PoWinner = this.frenchPlayoffs?.barrage12WinnerId
+      if (frL2_PoWinner && frL1_16 && frL2_PoWinner !== frL1_16) {
+        fr1Rel.push(frL1_16)
+        fr2Pro.push(frL2_PoWinner)
+      }
+      const fr2Rel = frL2Table.slice(-2).map((r) => r.clubId)
+      const fr3Pro = [frL3Table[0]?.clubId, frL3Table[1]?.clubId].filter((id): id is string => Boolean(id))
+      const frL2_16 = frL2Table[15]?.clubId
+      const frL3_3 = frL3Table[2]?.clubId
+      if (this.frenchPlayoffs?.barrage23WinnerId && frL2_16 && frL3_3 && this.frenchPlayoffs.barrage23WinnerId === frL3_3) {
+        fr2Rel.push(frL2_16)
+        fr3Pro.push(frL3_3)
+      }
+      const fr3Rel = frL3Table.slice(-3).map((r) => r.clubId)
+      // Reserve teams (équipe réserve) in Championnat National 1 CANNOT promote to Ligue 3
+      const frClubMap = new Map(this.clubs.map((c) => [c.id, c]))
+      const pickTopNonReserve = (table: typeof frN1ATable): string | undefined =>
+        table.find((r) => !frClubMap.get(r.clubId)?.isReserveTeam)?.clubId
+      const frN1Pro = [
+        pickTopNonReserve(frN1ATable),
+        pickTopNonReserve(frN1BTable),
+        pickTopNonReserve(frN1CTable),
+      ].filter((id): id is string => Boolean(id))
+      const frN1Rel = [
+        ...frN1ATable.filter((r) => !frClubMap.get(r.clubId)?.isReserveTeam).slice(-2).map((r) => r.clubId),
+        ...frN1BTable.filter((r) => !frClubMap.get(r.clubId)?.isReserveTeam).slice(-2).map((r) => r.clubId),
+        ...frN1CTable.filter((r) => !frClubMap.get(r.clubId)?.isReserveTeam).slice(-2).map((r) => r.clubId),
+      ]
+      this.lastFrenchWinners = {
+        ligue1ChampionId: frL1Table[0]?.clubId ?? 'fr-psg',
+        ligue1RunnerUpId: frL1Table[1]?.clubId ?? 'fr-marseille',
+        coupeDeFranceChampionId: this.frenchCups?.coupeDeFrance.championClubId ?? 'fr-psg',
+      }
+
+      // Dutch Pyramid Tables & Promotion/Relegation (Jong cannot promote to Eredivisie)
+      const nlEreTable = this.getSortedStandings('nl_eredivisie')
+      const nlEersteTable = this.getSortedStandings('nl_eerste_divisie')
+      const nlTweedeTable = this.getSortedStandings('nl_tweede_divisie')
+      const nlClubMap = new Map(this.clubs.map((c) => [c.id, c]))
+      const nlEreRel = nlEreTable.slice(-2).map((r) => r.clubId)
+      const nlEerstePro = nlEersteTable
+        .filter((r) => !nlClubMap.get(r.clubId)?.isReserveTeam)
+        .slice(0, 2)
+        .map((r) => r.clubId)
+      if (this.dutchPlayoffs?.promotedToEredivisieId && this.dutchPlayoffs?.relegatedFromEredivisieId) {
+        nlEreRel.push(this.dutchPlayoffs.relegatedFromEredivisieId)
+        nlEerstePro.push(this.dutchPlayoffs.promotedToEredivisieId)
+      }
+      const nlEersteRel = nlEersteTable
+        .filter((r) => !nlClubMap.get(r.clubId)?.isReserveTeam)
+        .slice(-2)
+        .map((r) => r.clubId)
+      const nlTweedePro = nlTweedeTable
+        .filter((r) => !nlClubMap.get(r.clubId)?.isReserveTeam)
+        .slice(0, 2)
+        .map((r) => r.clubId)
+      this.lastDutchWinners = {
+        eredivisieChampionId: nlEreTable[0]?.clubId ?? 'nl-psv',
+        eredivisieRunnerUpId: nlEreTable[1]?.clubId ?? 'nl-feyenoord',
+        knvbBekerChampionId: this.dutchCups?.knvbBeker.championClubId ?? 'nl-psv',
+      }
+
+      // South Korea Pyramid Tables & Promotion/Relegation (Gimcheon Sangmu excluded from AFC slots)
+      const krK1Table = this.getSortedStandings('kr_k_league_1')
+      const krK2Table = this.getSortedStandings('kr_k_league_2')
+      const krK3Table = this.getSortedStandings('kr_k3_league')
+      const krK4Table = this.getSortedStandings('kr_k4_league')
+      const krClubMap = new Map(this.clubs.map((c) => [c.id, c]))
+      const krK1Rel = [
+        ...(krK1Table[11]?.clubId ? [krK1Table[11].clubId] : []),
+        ...(this.koreanPlayoffs?.relegatedFromK1 ?? []),
+      ]
+      const krK2Pro = [
+        ...(krK2Table[0]?.clubId ? [krK2Table[0].clubId] : []),
+        ...(this.koreanPlayoffs?.promotedToK1 ?? []),
+      ]
+      const krK3Rel = krK3Table[13]?.clubId ? [krK3Table[13].clubId] : []
+      const krK4Pro = krK4Table
+        .filter((r) => !krClubMap.get(r.clubId)?.isReserveTeam)
+        .slice(0, 1)
+        .map((r) => r.clubId)
+      const krAfcSlots = krK1Table
+        .map((r) => r.clubId)
+        .filter((id) => id !== 'kr-gimcheon')
+        .slice(0, 4)
+      for (const c of this.clubs) {
+        if (c.league === 'kr_k_league_1') {
+          c.hasEuropeanQualification = krAfcSlots.includes(c.id)
+        }
+      }
+      this.lastKoreanWinners = {
+        k1ChampionId: krK1Table[0]?.clubId ?? 'kr-ulsan',
+        k1RunnerUpId: krK1Table[1]?.clubId ?? 'kr-gangwon',
+        koreaCupChampionId: this.koreanCups?.koreaCup.championClubId ?? 'kr-pohang',
       }
 
       // Saudi Arabia Pyramid Tables & Promotion/Relegation
@@ -7450,6 +9780,97 @@ export const useGameStore = defineStore('game', {
         if (c) { c.league = 'de_2_bundesliga'; c.reputation = Math.min(70, c.reputation + 3); c.budgetIdr += 15_000_000_000 }
       }
 
+      // Apply French Promotion & Relegation
+      for (const cid of fr1Rel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'fr_ligue_2'; c.reputation = Math.max(66, c.reputation - 3) }
+      }
+      for (const cid of fr2Pro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'fr_ligue_1'; c.reputation = Math.min(84, c.reputation + 4); c.budgetIdr += 90_000_000_000 }
+      }
+      for (const cid of fr2Rel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'fr_ligue_3'; c.reputation = Math.max(58, c.reputation - 3) }
+      }
+      for (const cid of fr3Pro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'fr_ligue_2'; c.reputation = Math.min(72, c.reputation + 3); c.budgetIdr += 14_000_000_000 }
+      }
+      fr3Rel.forEach((cid, idx) => {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) {
+          c.league = 'fr_national_1'
+          c.group = idx === 0 ? 'Grup A' : idx === 1 ? 'Grup B' : 'Grup C'
+          c.clubStatus = 'Semi-Pro'
+          c.reputation = Math.max(50, c.reputation - 3)
+        }
+      })
+      for (const cid of frN1Pro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) {
+          c.league = 'fr_ligue_3'
+          c.group = undefined
+          c.clubStatus = 'Profesional'
+          c.reputation = Math.min(64, c.reputation + 3)
+          c.budgetIdr += 4_500_000_000
+        }
+      }
+
+      // Apply Dutch Promotion & Relegation
+      for (const cid of nlEreRel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'nl_eerste_divisie'; c.reputation = Math.max(64, c.reputation - 3) }
+      }
+      for (const cid of nlEerstePro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'nl_eredivisie'; c.reputation = Math.min(82, c.reputation + 4); c.budgetIdr += 60_000_000_000 }
+      }
+      for (const cid of nlEersteRel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'nl_tweede_divisie'; c.clubStatus = 'Semi-Pro'; c.reputation = Math.max(54, c.reputation - 3) }
+      }
+      for (const cid of nlTweedePro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'nl_eerste_divisie'; c.clubStatus = 'Profesional'; c.reputation = Math.min(70, c.reputation + 3); c.budgetIdr += 10_000_000_000 }
+      }
+
+      // Apply South Korea Promotion & Relegation
+      for (const cid of krK1Rel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'kr_k_league_2'; c.reputation = Math.max(62, c.reputation - 3) }
+      }
+      for (const cid of krK2Pro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'kr_k_league_1'; c.reputation = Math.min(80, c.reputation + 4); c.budgetIdr += 25_000_000_000 }
+      }
+      for (const cid of krK3Rel) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'kr_k4_league'; c.reputation = Math.max(50, c.reputation - 2) }
+      }
+      for (const cid of krK4Pro) {
+        const c = this.clubs.find((cl) => cl.id === cid)
+        if (c) { c.league = 'kr_k3_league'; c.reputation = Math.min(64, c.reputation + 2); c.budgetIdr += 2_000_000_000 }
+      }
+      if (frN1Rel.length > 0 && this.frenchN1ReserveClubs.length > 0) {
+        const incomingFr = this.frenchN1ReserveClubs.splice(0, frN1Rel.length)
+        const outgoingFr: Club[] = []
+        this.clubs = this.clubs.filter((c) => {
+          if (frN1Rel.includes(c.id)) {
+            outgoingFr.push(c)
+            return false
+          }
+          return true
+        })
+        incomingFr.forEach((inc, idx) => {
+          inc.league = 'fr_national_1'
+          inc.group = outgoingFr[idx]?.group ?? (idx % 3 === 0 ? 'Grup A' : idx % 3 === 1 ? 'Grup B' : 'Grup C')
+          inc.clubStatus = 'Semi-Pro'
+          this.clubs.push(inc)
+        })
+        this.frenchN1ReserveClubs.push(...outgoingFr)
+      }
+
       // Apply Saudi Arabia Promotion & Relegation
       for (const cid of saSplRel) {
         const c = this.clubs.find((cl) => cl.id === cid)
@@ -7733,29 +10154,6 @@ export const useGameStore = defineStore('game', {
         }
 
         if (p.clubId && p.stats.appearances > 0) {
-
-          if (p.clubId === superChampId) {
-            p.achievements.push({
-              id: `ach_${Date.now()}_${p.id}`,
-              title: 'Juara Super League Indonesia',
-              clubId: p.clubId,
-              clubName: pClub?.name ?? '',
-              season: this.seasonLabel,
-              category: 'Klub',
-              kind: 'trophy',
-            })
-          }
-          if (p.clubId === this.cup.championClubId) {
-            p.achievements.push({
-              id: `ach_cup_${Date.now()}_${p.id}`,
-              title: 'Juara I.League Cup',
-              clubId: p.clubId,
-              clubName: pClub?.name ?? '',
-              season: this.seasonLabel,
-              category: 'Klub',
-              kind: 'trophy',
-            })
-          }
           if (relegatedSet.has(p.clubId)) {
             p.achievements.push({
               id: `ach_rel_${Date.now()}_${p.id}`,
@@ -9827,6 +12225,35 @@ export const useGameStore = defineStore('game', {
       }
     },
 
+    syncKoreanClubBudgets() {
+      const billByClub = new Map<string, number>()
+      for (const p of this.players) {
+        if (!p.clubId || p.isAcademy) continue
+        billByClub.set(p.clubId, (billByClub.get(p.clubId) ?? 0) + p.wageWeeklyIdr)
+      }
+      for (const c of this.clubs) {
+        if (!c.league.startsWith('kr_')) continue
+        const activeBill = billByClub.get(c.id) ?? 0
+        const mult =
+          c.league === 'kr_k_league_1'
+            ? c.reputation >= 78
+              ? 1.28
+              : c.reputation >= 75
+                ? 1.18
+                : 1.10
+            : c.league === 'kr_k_league_2'
+              ? 1.15
+              : 1.10
+        const minFloor = c.league === 'kr_k_league_1' ? 40_000_000 : c.league === 'kr_k_league_2' ? 20_000_000 : 10_000_000
+        const calibrated = Math.max(minFloor, Math.round((activeBill * mult) / 1_000_000) * 1_000_000)
+        c.wageBudgetWeeklyIdr = calibrated
+        c.wageCapWeeklyIdr = calibrated
+        if (activeBill > 0 && c.budgetIdr < activeBill * 10) {
+          c.budgetIdr = Math.round((activeBill * 10) / 100_000_000) * 100_000_000
+        }
+      }
+    },
+
     syncEuropeanClubBudgets() {
       const billByClub = new Map<string, number>()
       for (const p of this.players) {
@@ -11780,6 +14207,36 @@ export const useGameStore = defineStore('game', {
       if (club.league === 'de_3_liga') {
         return { minLicense: 'B', minRep: 35 }
       }
+      if (club.league === 'fr_ligue_1') {
+        return club.reputation >= 80 ? { minLicense: 'Pro', minRep: 68 } : { minLicense: 'A', minRep: 58 }
+      }
+      if (club.league === 'fr_ligue_2') {
+        return { minLicense: 'A', minRep: 46 }
+      }
+      if (club.league === 'fr_ligue_3') {
+        return { minLicense: 'B', minRep: 35 }
+      }
+      if (club.league === 'fr_national_1') {
+        return { minLicense: 'C', minRep: 25 }
+      }
+      if (club.league === 'nl_eredivisie') {
+        return club.reputation >= 80 ? { minLicense: 'Pro', minRep: 66 } : { minLicense: 'A', minRep: 56 }
+      }
+      if (club.league === 'nl_eerste_divisie') {
+        return { minLicense: 'B', minRep: 42 }
+      }
+      if (club.league === 'nl_tweede_divisie') {
+        return { minLicense: 'C', minRep: 25 }
+      }
+      if (club.league === 'kr_k_league_1') {
+        return club.reputation >= 78 ? { minLicense: 'Pro', minRep: 62 } : { minLicense: 'A', minRep: 52 }
+      }
+      if (club.league === 'kr_k_league_2') {
+        return { minLicense: 'B', minRep: 40 }
+      }
+      if (club.league === 'kr_k3_league' || club.league === 'kr_k4_league') {
+        return { minLicense: 'C', minRep: 25 }
+      }
       if (club.league === 'jp_j1_league') {
         return club.reputation >= 78 ? { minLicense: 'Pro', minRep: 64 } : { minLicense: 'A', minRep: 54 }
       }
@@ -12202,6 +14659,16 @@ export const useGameStore = defineStore('game', {
       return { ok: true, summary }
     },
 
+    rescheduleConflictingLeagueMatches(): number {
+      const shifted = enforceMin3DayMatchSpacing(this.fixtures, this.seasonYear)
+      if (shifted > 0) {
+        this.fixtures.sort((a, b) =>
+          this.getFixtureExactDate(a).localeCompare(this.getFixtureExactDate(b))
+        )
+      }
+      return shifted
+    },
+
     getFixtureExactDate(fix: MatchFixture): string {
       if (fix.matchDate) return fix.matchDate
       const wkDate = addWeeksToDate(`${this.seasonYear}-08-01`, Math.max(0, fix.week - 1))
@@ -12475,19 +14942,137 @@ export const useGameStore = defineStore('game', {
       }
     },
 
+    grantSquadTrophyAchievements(
+      rawClub: Club,
+      competitionName: string,
+      season: string,
+      winDate?: string
+    ) {
+      const isYouthComp =
+        Boolean(rawClub.parentClubId) ||
+        /(u18|u19|u20|primavera|premier league 2|proyecci)/i.test(competitionName)
+      const achTitle = competitionName.startsWith('Juara ')
+        ? competitionName
+        : `Juara ${competitionName}`
+      const slug = competitionName.toLowerCase().replace(/[^a-z0-9]/g, '')
+      const effectiveDate = winDate ?? this.currentDate
+      const targetIdKey = buildTrophyDedupKey(achTitle, rawClub.id, season)
+      const targetNameKey = buildTrophyDedupKey(achTitle, rawClub.name, season)
+
+      for (const p of this.players) {
+        if (p.clubId !== rawClub.id) continue
+        if (!isYouthComp && p.isAcademy) continue
+        const alreadyHas = p.achievements.some((a) => {
+          const idKey = buildTrophyDedupKey(a.title, a.clubId || a.clubName, a.season)
+          const nameKey = a.clubName ? buildTrophyDedupKey(a.title, a.clubName, a.season) : idKey
+          return idKey === targetIdKey || idKey === targetNameKey || nameKey === targetNameKey
+        })
+        if (alreadyHas) {
+          continue
+        }
+        p.achievements.push({
+          id: `ach_${slug}_${season}_${p.id}`,
+          title: achTitle,
+          clubId: rawClub.id,
+          clubName: rawClub.name,
+          season,
+          category: 'Klub',
+          kind: 'trophy',
+          winDate: effectiveDate,
+        })
+      }
+    },
+
+    awardTrophyImmediately(params: {
+      competitionId: string
+      competitionName: string
+      season?: string
+      winnerClubId: string
+      category: ClubTrophyCategory
+      winDate?: string
+      isOfficial?: boolean
+    }): boolean {
+      const effectiveSeason = params.season ?? this.seasonLabel
+      const effectiveDate = params.winDate ?? this.currentDate
+      const trophyKey = `${params.competitionId}:${effectiveSeason}:${params.winnerClubId}`
+      if (!Array.isArray(this.recordedTrophyKeys)) {
+        this.recordedTrophyKeys = []
+      }
+      if (this.recordedTrophyKeys.includes(trophyKey)) return false
+
+      const rawClub =
+        this.clubMap[params.winnerClubId] ??
+        this.clubs.find((c) => c.id === params.winnerClubId)
+      if (!rawClub) return false
+
+      const targetClub = rawClub.parentClubId
+        ? (this.clubMap[rawClub.parentClubId] ?? rawClub)
+        : rawClub
+
+      const unifiedKey = buildTrophyDedupKey(params.competitionName, targetClub.id, effectiveSeason)
+      if (this.recordedTrophyKeys.includes(unifiedKey)) return false
+
+      const alreadyInClubTrophies = (targetClub.trophies ?? []).some(
+        (t) =>
+          normalizeTrophyTitle(t.competitionName) === normalizeTrophyTitle(params.competitionName) &&
+          t.seasons.includes(effectiveSeason)
+      )
+      if (alreadyInClubTrophies) {
+        this.recordedTrophyKeys.push(trophyKey, unifiedKey)
+        return false
+      }
+
+      this.recordedTrophyKeys.push(trophyKey, unifiedKey)
+      this.awardClubTrophy(
+        targetClub,
+        params.competitionName,
+        params.category,
+        params.isOfficial ?? true,
+        effectiveSeason,
+        effectiveDate
+      )
+      if (targetClub.id !== rawClub.id) {
+        this.grantSquadTrophyAchievements(
+          rawClub,
+          params.competitionName,
+          effectiveSeason,
+          effectiveDate
+        )
+      }
+      return true
+    },
+
     awardClubTrophy(
       club: Club,
       competitionName: string,
       category: ClubTrophyCategory,
       isOfficial: boolean,
-      season: string
+      season: string,
+      winDate?: string
     ) {
+      const effectiveDate = winDate ?? this.currentDate
+      if (!Array.isArray(this.recordedTrophyKeys)) {
+        this.recordedTrophyKeys = []
+      }
+      const slug = competitionName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+      const fallbackKey = `${slug}:${season}:${club.id}`
+      const unifiedKey = buildTrophyDedupKey(competitionName, club.id, season)
+      if (!this.recordedTrophyKeys.includes(fallbackKey)) {
+        this.recordedTrophyKeys.push(fallbackKey)
+      }
+      if (!this.recordedTrophyKeys.includes(unifiedKey)) {
+        this.recordedTrophyKeys.push(unifiedKey)
+      }
+
       if (!Array.isArray(club.trophies)) club.trophies = []
-      const existing = club.trophies.find((t) => t.competitionName === competitionName)
+      const normComp = normalizeTrophyTitle(competitionName)
+      const existing = club.trophies.find((t) => normalizeTrophyTitle(t.competitionName) === normComp)
       if (existing) {
-        if (existing.seasons.includes(season)) return
-        existing.count += 1
-        existing.seasons.push(season)
+        if (!existing.seasons.includes(season)) {
+          existing.count += 1
+          existing.seasons.push(season)
+          existing.lastWinDate = effectiveDate
+        }
       } else {
         const entry: ClubTrophy = {
           id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -12496,9 +15081,11 @@ export const useGameStore = defineStore('game', {
           isOfficial,
           count: 1,
           seasons: [season],
+          lastWinDate: effectiveDate,
         }
         club.trophies.push(entry)
       }
+      this.grantSquadTrophyAchievements(club, competitionName, season, effectiveDate)
     },
 
     markInboxRead(id: string) {

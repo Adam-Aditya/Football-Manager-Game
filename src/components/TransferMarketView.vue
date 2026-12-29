@@ -77,6 +77,12 @@ const COUNTRY_LEAGUE_FILTERS: Record<string, LeagueFeedFilterOption[]> = {
     { id: 'jp_j3_league', l: 'J3', leagues: ['jp_j3_league'] },
     { id: 'jp_jfl', l: 'JFL', leagues: ['jp_jfl'] },
   ],
+  kr: [
+    { id: 'kr_k_league_1', l: 'K League 1', leagues: ['kr_k_league_1'] },
+    { id: 'kr_k_league_2', l: 'K League 2', leagues: ['kr_k_league_2'] },
+    { id: 'kr_k3_league', l: 'K3 League', leagues: ['kr_k3_league'] },
+    { id: 'kr_k4_league', l: 'K4 League', leagues: ['kr_k4_league'] },
+  ],
   en: [
     { id: 'en_premier_league', l: 'Premier League', leagues: ['en_premier_league'] },
     { id: 'en_championship', l: 'EFL Championship', leagues: ['en_championship'] },
@@ -108,6 +114,17 @@ const COUNTRY_LEAGUE_FILTERS: Record<string, LeagueFeedFilterOption[]> = {
     { id: 'de_bundesliga', l: 'Bundesliga', leagues: ['de_bundesliga'] },
     { id: 'de_2_bundesliga', l: '2. Bundesliga', leagues: ['de_2_bundesliga'] },
     { id: 'de_3_liga', l: '3. Liga', leagues: ['de_3_liga'] },
+  ],
+  fr: [
+    { id: 'fr_ligue_1', l: 'Ligue 1', leagues: ['fr_ligue_1'] },
+    { id: 'fr_ligue_2', l: 'Ligue 2', leagues: ['fr_ligue_2'] },
+    { id: 'fr_ligue_3', l: 'Ligue 3', leagues: ['fr_ligue_3'] },
+    { id: 'fr_national_1', l: 'National 1', leagues: ['fr_national_1'] },
+  ],
+  nl: [
+    { id: 'nl_eredivisie', l: 'Eredivisie', leagues: ['nl_eredivisie'] },
+    { id: 'nl_eerste_divisie', l: 'Eerste Divisie', leagues: ['nl_eerste_divisie'] },
+    { id: 'nl_tweede_divisie', l: 'Tweede Divisie', leagues: ['nl_tweede_divisie'] },
   ],
   sa: [
     { id: 'sa_pro_league', l: 'Saudi Pro League', leagues: ['sa_pro_league'] },

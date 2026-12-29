@@ -10,6 +10,13 @@ import type {
   WcQualifierRoundState,
 } from '../types/game'
 
+function addWeeksIsoWcq(baseDate: string, weeks: number): string {
+  const [y, m, d] = baseDate.split('-').map(Number)
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1))
+  dt.setUTCDate(dt.getUTCDate() + weeks * 7)
+  return dt.toISOString().slice(0, 10)
+}
+
 function makeRow(teamId: string): InternationalGroupRow {
   return { teamId, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, pts: 0 }
 }
@@ -76,7 +83,7 @@ function buildGroupMatches(
           groupName: grp.name,
           roundName: `${roundNamePrefix} • ${grp.name} • MD ${mdIdx + 1}`,
           week: slot.week,
-          date: `${year}-W${String(slot.week).padStart(2, '0')}`,
+          date: addWeeksIsoWcq(`${year}-08-01`, Math.max(0, slot.week - 1)),
           homeTeamId: h,
           awayTeamId: a,
           played: false,
@@ -112,7 +119,7 @@ function buildTwoLegMatches(
       isOfficialSeniorMatch: true,
       roundName: `${roundLabel} • Leg 1`,
       week: leg1Week,
-      date: `${year}-W${String(leg1Week).padStart(2, '0')}`,
+      date: addWeeksIsoWcq(`${year}-08-01`, Math.max(0, leg1Week - 1)),
       homeTeamId: a,
       awayTeamId: b,
       played: false,
@@ -128,7 +135,7 @@ function buildTwoLegMatches(
       isOfficialSeniorMatch: true,
       roundName: `${roundLabel} • Leg 2`,
       week: leg2Week,
-      date: `${year}-W${String(leg2Week).padStart(2, '0')}`,
+      date: addWeeksIsoWcq(`${year}-08-01`, Math.max(0, leg2Week - 1)),
       homeTeamId: b,
       awayTeamId: a,
       played: false,
@@ -431,7 +438,7 @@ function advanceConfederationState(
         isOfficialSeniorMatch: true,
         roundName: `${curRound.roundLabel} • Final${sfs.length > 2 ? ` Path ${i / 2 + 1}` : ''}`,
         week: sfs[i]!.week,
-        date: `${year}-W${String(sfs[i]!.week).padStart(2, '0')}`,
+        date: addWeeksIsoWcq(`${year}-08-01`, Math.max(0, sfs[i]!.week - 1)),
         homeTeamId: w1,
         awayTeamId: w2,
         played: false,

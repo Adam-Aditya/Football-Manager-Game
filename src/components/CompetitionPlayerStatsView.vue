@@ -140,6 +140,22 @@ const baseRows = computed(() => {
                                     ? club.league === 'de_bundesliga'
                                     : props.competitionKey === 'de_u19_nachwuchsliga'
                                       ? club.league === 'de_u19_nachwuchsliga'
+                                      : props.competitionKey === 'fr_coupe_de_france'
+                                        ? club.league.startsWith('fr_') && club.league !== 'fr_national_u19' && !club.isReserveTeam
+                                        : props.competitionKey === 'fr_trophee_des_champions'
+                                          ? club.league === 'fr_ligue_1'
+                                          : props.competitionKey === 'fr_national_u19'
+                                            ? club.league === 'fr_national_u19'
+                                            : props.competitionKey === 'nl_knvb_beker'
+                                              ? club.league.startsWith('nl_') && club.league !== 'nl_o21' && !club.isReserveTeam
+                                              : props.competitionKey === 'nl_johan_cruyff_shield'
+                                                ? club.league === 'nl_eredivisie'
+                                                : props.competitionKey === 'nl_o21'
+                                                  ? club.league === 'nl_o21'
+                                                  : props.competitionKey === 'kr_korea_cup'
+                                                    ? club.league.startsWith('kr_') && !club.isReserveTeam
+                                                    : props.competitionKey === 'kr_super_cup'
+                                                      ? club.league === 'kr_k_league_1'
                                       : props.competitionKey === 'sa_kings_cup'
                                         ? club.league.startsWith('sa_')
                                         : props.competitionKey === 'sa_super_cup'

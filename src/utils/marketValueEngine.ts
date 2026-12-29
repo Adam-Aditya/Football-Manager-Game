@@ -14,6 +14,10 @@ export function getCompetitionMultiplier(league?: LeagueTier | null): number {
   if (league === 'jp_j3_league') return 0.95
   if (league === 'jp_jfl') return 0.58
   if (league === 'jp_prince_takamado_u18') return 0.62
+  if (league === 'kr_k_league_1') return 2.05
+  if (league === 'kr_k_league_2') return 1.35
+  if (league === 'kr_k3_league') return 0.88
+  if (league === 'kr_k4_league') return 0.52
   if (league === 'id_epa_one_u20') return 0.45
   if (league === 'es_laliga') return 2.2
   if (league === 'es_laliga2') return 1.48
@@ -30,6 +34,15 @@ export function getCompetitionMultiplier(league?: LeagueTier | null): number {
   if (league === 'de_2_bundesliga') return 1.48
   if (league === 'de_3_liga') return 0.85
   if (league === 'de_u19_nachwuchsliga') return 0.55
+  if (league === 'fr_ligue_1') return 2.1
+  if (league === 'fr_ligue_2') return 1.38
+  if (league === 'fr_ligue_3') return 0.85
+  if (league === 'fr_national_1') return 0.52
+  if (league === 'fr_national_u19') return 0.55
+  if (league === 'nl_eredivisie') return 1.95
+  if (league === 'nl_eerste_divisie') return 1.15
+  if (league === 'nl_tweede_divisie') return 0.55
+  if (league === 'nl_o21') return 0.55
   if (league === 'sa_pro_league') return 1.88
   if (league === 'sa_first_division') return 1.08
   if (league === 'ma_botola_pro') return 1.25
@@ -266,6 +279,144 @@ export function computeJapanAnchorValue(
   return Math.round(clamped / 25_000_000) * 25_000_000
 }
 
+const KR_ASEAN_COUNTRIES = new Set([
+  'Indonesia', 'Thailand', 'Vietnam', 'Malaysia', 'Singapore', 'Philippines',
+  'Myanmar', 'Cambodia', 'Laos', 'Brunei', 'Timor-Leste',
+])
+
+const KR_AFC_NON_ASEAN_COUNTRIES = new Set([
+  'Japan', 'Australia', 'Iran', 'Saudi Arabia', 'Qatar', 'United Arab Emirates', 'UAE',
+  'Iraq', 'Uzbekistan', 'China', 'Jordan', 'Oman', 'Bahrain', 'Syria', 'Kuwait',
+  'Palestine', 'Kyrgyzstan', 'Tajikistan', 'North Korea', 'India', 'Lebanon', 'Yemen',
+])
+
+const KR_PREMIUM_NON_ASIA_COUNTRIES = new Set([
+  'Brazil', 'Argentina', 'Spain', 'Germany', 'Italy', 'France', 'Portugal', 'Netherlands',
+  'England', 'Sweden', 'Serbia', 'Croatia', 'Colombia', 'Uruguay', 'Belgium', 'Nigeria',
+])
+
+export type KoreaLeagueTier =
+  | 'kr_k_league_1'
+  | 'kr_k_league_2'
+  | 'kr_k3_league'
+  | 'kr_k4_league'
+
+export type KoreaPlayerMarketInput = Pick<
+  Player,
+  | 'overall'
+  | 'potential'
+  | 'age'
+  | 'nationality'
+  | 'secondaryNationality'
+  | 'secondNationality'
+  | 'isAcademy'
+  | 'contractType'
+  | 'wageWeeklyIdr'
+>
+
+export function computeKoreaAnchorValue(
+  player: KoreaPlayerMarketInput,
+  league: KoreaLeagueTier
+): number {
+  const { overall, potential, age, isAcademy } = player
+
+  const isForeign = isForeignPlayerForClub(player, league)
+  let foreignMult = 1.0
+  if (isForeign) {
+    if (KR_ASEAN_COUNTRIES.has(player.nationality)) {
+      // ASEAN: 0.70x - 0.90x (except wonderkid / very high OVR can reach ~0.92x)
+      const isWonderkidOrElite = overall >= 72 || (age <= 21 && potential >= 78)
+      if (isWonderkidOrElite) {
+        foreignMult = 0.92
+      } else {
+        const ovrNorm = Math.min(1, Math.max(0, (overall - 52) / 16))
+        foreignMult = Math.min(0.90, Math.max(0.70, 0.72 + ovrNorm * 0.16 - (age >= 31 ? 0.04 : 0)))
+      }
+    } else if (KR_AFC_NON_ASEAN_COUNTRIES.has(player.nationality)) {
+      // AFC (non-ASEAN): 0.95x - 1.10x (roughly on par with local South Korean players)
+      const ovrBoost = overall >= 70 ? 0.08 : overall >= 64 ? 0.04 : 0.0
+      const vetPenalty = age >= 32 ? -0.05 : 0
+      foreignMult = Math.min(1.10, Math.max(0.95, 0.98 + ovrBoost + vetPenalty))
+    } else {
+      // Non-Asia (Europe, South America, Africa, etc.): 1.15x - 1.40x
+      const originBoost = KR_PREMIUM_NON_ASIA_COUNTRIES.has(player.nationality) ? 0.06 : 0.02
+      const ovrBoost =
+        league === 'kr_k_league_1'
+          ? overall >= 70
+            ? 0.14
+            : overall >= 65
+              ? 0.08
+              : 0.0
+          : overall >= 62
+            ? 0.12
+            : 0.04
+      const vetPenalty = age >= 32 ? -0.05 : 0
+      const tierScale = league === 'kr_k3_league' || league === 'kr_k4_league' ? 0.92 : 1.0
+      foreignMult = Math.min(1.40, Math.max(1.15, (1.18 + originBoost + ovrBoost + vetPenalty) * tierScale))
+    }
+  }
+
+  const ageFactor =
+    age <= 20 ? 0.88 : age <= 22 ? 1.05 : age <= 27 ? 1.12 : age <= 29 ? 0.96 : age <= 31 ? 0.72 : 0.48
+  const potBonus = age <= 23 ? 1 + Math.min(0.22, Math.max(0, potential - overall) * 0.015) : 1
+
+  if (league === 'kr_k_league_1') {
+    if (isAcademy || overall < 55) {
+      const subT = Math.min(1, Math.max(0, (overall - 36) / 19))
+      const raw = (300_000_000 + subT * 1_100_000_000) * potBonus * foreignMult
+      const clamped = Math.min(2_200_000_000, Math.max(250_000_000, raw))
+      return Math.round(clamped / 50_000_000) * 50_000_000
+    }
+    const t = Math.min(1.25, Math.max(0, (overall - 56) / 17))
+    const base = 1_100_000_000 + Math.pow(t, 1.85) * 24_000_000_000
+    const raw = base * ageFactor * potBonus * foreignMult
+    const clamped = Math.min(50_000_000_000, Math.max(600_000_000, raw))
+    const step = clamped >= 10_000_000_000 ? 500_000_000 : clamped >= 2_000_000_000 ? 250_000_000 : 100_000_000
+    return Math.round(clamped / step) * step
+  }
+
+  if (league === 'kr_k_league_2') {
+    if (isAcademy || overall < 52) {
+      const subT = Math.min(1, Math.max(0, (overall - 34) / 18))
+      const raw = (180_000_000 + subT * 750_000_000) * potBonus * foreignMult
+      return Math.max(150_000_000, Math.round(raw / 25_000_000) * 25_000_000)
+    }
+    const t = Math.min(1.2, Math.max(0, (overall - 52) / 15))
+    const base = 650_000_000 + Math.pow(t, 1.85) * 10_500_000_000
+    const raw = base * ageFactor * potBonus * foreignMult
+    const clamped = Math.min(22_000_000_000, Math.max(350_000_000, raw))
+    const step = clamped >= 5_000_000_000 ? 250_000_000 : 100_000_000
+    return Math.round(clamped / step) * step
+  }
+
+  if (league === 'kr_k3_league') {
+    if (isAcademy || overall < 47) {
+      const subT = Math.min(1, Math.max(0, (overall - 32) / 15))
+      const raw = (150_000_000 + subT * 450_000_000) * potBonus * foreignMult
+      return Math.max(150_000_000, Math.round(raw / 25_000_000) * 25_000_000)
+    }
+    const t = Math.min(1.2, Math.max(0, (overall - 47) / 13))
+    const base = 300_000_000 + Math.pow(t, 1.85) * 3_500_000_000
+    const raw = base * ageFactor * potBonus * foreignMult
+    const clamped = Math.min(6_500_000_000, Math.max(250_000_000, raw))
+    const step = clamped >= 2_000_000_000 ? 100_000_000 : 25_000_000
+    return Math.round(clamped / step) * step
+  }
+
+  // kr_k4_league (Semi-Pro / Tim B)
+  if (isAcademy || overall < 43) {
+    const subT = Math.min(1, Math.max(0, (overall - 30) / 13))
+    const raw = (150_000_000 + subT * 350_000_000) * potBonus * foreignMult
+    return Math.max(150_000_000, Math.round(raw / 25_000_000) * 25_000_000)
+  }
+  const t = Math.min(1.2, Math.max(0, (overall - 43) / 13))
+  const base = 280_000_000 + Math.pow(t, 1.75) * 1_100_000_000
+  const raw = base * ageFactor * potBonus * foreignMult
+  const clamped = Math.min(2_500_000_000, Math.max(250_000_000, raw))
+  const step = clamped >= 1_000_000_000 ? 50_000_000 : 25_000_000
+  return Math.round(clamped / step) * step
+}
+
 export type EuropeLeagueTier =
   | 'en_premier_league'
   | 'en_championship'
@@ -289,6 +440,15 @@ export type EuropeLeagueTier =
   | 'de_2_bundesliga'
   | 'de_3_liga'
   | 'de_u19_nachwuchsliga'
+  | 'fr_ligue_1'
+  | 'fr_ligue_2'
+  | 'fr_ligue_3'
+  | 'fr_national_1'
+  | 'fr_national_u19'
+  | 'nl_eredivisie'
+  | 'nl_eerste_divisie'
+  | 'nl_tweede_divisie'
+  | 'nl_o21'
 
 export function isEuropeanLeague(league?: LeagueTier | null): league is EuropeLeagueTier {
   if (!league) return false
@@ -296,7 +456,9 @@ export function isEuropeanLeague(league?: LeagueTier | null): league is EuropeLe
     league.startsWith('en_') ||
     league.startsWith('es_') ||
     league.startsWith('it_') ||
-    league.startsWith('de_')
+    league.startsWith('de_') ||
+    league.startsWith('fr_') ||
+    league.startsWith('nl_')
   )
 }
 
@@ -304,8 +466,12 @@ function getEuropeLeagueScale(league: EuropeLeagueTier): number {
   if (league === 'en_premier_league') return 1.1
   if (league === 'es_laliga') return 1.03
   if (league === 'it_serie_a' || league === 'de_bundesliga') return 1.0
+  if (league === 'fr_ligue_1') return 0.96
+  if (league === 'nl_eredivisie') return 0.88
   if (league === 'en_championship') return 0.82
   if (league === 'es_laliga2' || league === 'it_serie_b' || league === 'de_2_bundesliga') return 0.75
+  if (league === 'fr_ligue_2') return 0.7
+  if (league === 'nl_eerste_divisie') return 0.6
   if (league === 'en_league_one') return 0.62
   if (
     league === 'es_primera_fed_g1' ||
@@ -317,8 +483,11 @@ function getEuropeLeagueScale(league: EuropeLeagueTier): number {
   ) {
     return 0.55
   }
+  if (league === 'fr_ligue_3') return 0.52
+  if (league === 'nl_tweede_divisie' || league === 'nl_o21') return 0.44
   if (league === 'en_league_two') return 0.48
   if (league === 'en_national_league') return 0.38
+  if (league === 'fr_national_1') return 0.36
   if (league === 'en_national_league_north' || league === 'en_national_league_south') return 0.3
   return 0.65
 }
@@ -350,7 +519,7 @@ export function computeEuropeAnchorValue(
     return Math.round(val / 100_000_000) * 100_000_000
   }
 
-  if (league === 'it_primavera_1' || league === 'de_u19_nachwuchsliga') {
+  if (league === 'it_primavera_1' || league === 'de_u19_nachwuchsliga' || league === 'fr_national_u19') {
     const ovr = Math.min(62, Math.max(38, overall))
     const t = (ovr - 38) / 20
     const base = 400_000_000 + Math.pow(t, 1.45) * 4_600_000_000
@@ -461,6 +630,14 @@ function computeLeagueAnchorValue(p: Player, league?: LeagueTier | null): number
     league === 'jp_prince_takamado_u18'
   ) {
     return computeJapanAnchorValue(p, league)
+  }
+  if (
+    league === 'kr_k_league_1' ||
+    league === 'kr_k_league_2' ||
+    league === 'kr_k3_league' ||
+    league === 'kr_k4_league'
+  ) {
+    return computeKoreaAnchorValue(p, league)
   }
   if (league === 'id_epa_one_u20') {
     const ovr = Math.min(49, Math.max(32, p.overall))

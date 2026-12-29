@@ -121,8 +121,20 @@ const userLeagueComp = computed<CompetitionType>(() => {
     const z = store.argentinaZoneMap?.[club.value.parentClubId ?? ''] ?? 'A'
     return z === 'B' ? 'ar_proyeccion_b' : 'ar_proyeccion_a'
   }
+  if (club.value.league === 'fr_national_1') {
+    if (club.value.group === 'Grup B') return 'fr_national_1_b'
+    if (club.value.group === 'Grup C') return 'fr_national_1_c'
+    return 'fr_national_1_a'
+  }
+  if (club.value.league === 'fr_national_u19') {
+    if (club.value.group === 'Grup B') return 'fr_u19_b'
+    if (club.value.group === 'Grup C') return 'fr_u19_c'
+    if (club.value.group === 'Grup D') return 'fr_u19_d'
+    return 'fr_u19_a'
+  }
   if (
     club.value.league === 'en_premier_league' ||
+    club.value.league === 'en_premier_league_2' ||
     club.value.league === 'en_championship' ||
     club.value.league === 'en_league_one' ||
     club.value.league === 'en_league_two' ||
@@ -134,14 +146,18 @@ const userLeagueComp = computed<CompetitionType>(() => {
     club.value.league.startsWith('br_') ||
     club.value.league.startsWith('it_') ||
     club.value.league.startsWith('de_') ||
+    club.value.league.startsWith('fr_') ||
     club.value.league.startsWith('sa_') ||
     club.value.league.startsWith('ma_')
   ) {
     return club.value.league as CompetitionType
   }
-  if (club.value.group === 'Grup B') return 'nusantara_b'
-  if (club.value.group === 'Grup C') return 'nusantara_c'
-  return 'nusantara_a'
+  if (club.value.league === 'liga_nusantara') {
+    if (club.value.group === 'Grup B') return 'nusantara_b'
+    if (club.value.group === 'Grup C') return 'nusantara_c'
+    return 'nusantara_a'
+  }
+  return club.value.league as CompetitionType
 })
 
 const fullStandings = computed(() => store.getSortedStandings(userLeagueComp.value))

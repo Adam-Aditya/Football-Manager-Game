@@ -7,6 +7,9 @@ import { SPANISH_CLUBS } from '../data/spanishClubs'
 import { BRAZILIAN_CLUBS } from '../data/brazilianClubs'
 import { ITALIAN_CLUBS } from '../data/italianClubs'
 import { GERMAN_CLUBS } from '../data/germanClubs'
+import { FRENCH_CLUBS } from '../data/frenchClubs'
+import { DUTCH_CLUBS } from '../data/dutchClubs'
+import { KOREAN_CLUBS } from '../data/koreanClubs'
 import { SAUDI_CLUBS_DATA } from '../data/saudiClubs'
 import { MOROCCAN_CLUBS_DATA } from '../data/moroccanClubs'
 import { ARGENTINA_CLUBS } from '../data/argentinaClubs'
@@ -49,6 +52,9 @@ const ALL_ACTIVE_CLUBS: Club[] = [
   ...BRAZILIAN_CLUBS,
   ...ITALIAN_CLUBS,
   ...GERMAN_CLUBS,
+  ...FRENCH_CLUBS,
+  ...DUTCH_CLUBS,
+  ...KOREAN_CLUBS,
   ...SAUDI_CLUBS_DATA,
   ...MOROCCAN_CLUBS_DATA,
   ...ARGENTINA_CLUBS,
@@ -173,6 +179,27 @@ function estimateSquadAvgOvr(c: Club): number {
       return Math.round(65 + (c.reputation - 64) * 0.58)
     case 'de_3_liga':
       return Math.round(57 + (c.reputation - 54) * 0.52)
+    case 'fr_ligue_1':
+      return c.id === 'fr-psg' ? 84 : Math.round(73 + (c.reputation - 74) * 0.6)
+    case 'fr_ligue_2':
+      return Math.round(65 + (c.reputation - 66) * 0.55)
+    case 'fr_ligue_3':
+      return Math.round(57 + (c.reputation - 58) * 0.5)
+    case 'fr_national_1':
+      return Math.round(50 + (c.reputation - 50) * 0.48)
+    case 'nl_eredivisie':
+      return Math.round(70 + (c.reputation - 74) * 0.6)
+    case 'nl_eerste_divisie':
+      return Math.round(62 + (c.reputation - 66) * 0.54)
+    case 'nl_tweede_divisie':
+      return Math.round(54 + (c.reputation - 56) * 0.48)
+    case 'kr_k_league_1':
+      return Math.round(64 + (c.reputation - 70) * 0.58)
+    case 'kr_k_league_2':
+      return Math.round(56 + (c.reputation - 62) * 0.52)
+    case 'kr_k3_league':
+    case 'kr_k4_league':
+      return Math.round(48 + (c.reputation - 52) * 0.46)
     case 'jp_j1_league':
       return Math.round(64 + (c.reputation - 68) * 0.55)
     case 'jp_j2_league':
@@ -298,13 +325,16 @@ const filteredClubs = computed(() => {
     const isEs = c.league.startsWith('es_')
     const isIt = c.league.startsWith('it_')
     const isDe = c.league.startsWith('de_')
-    const isEur = isEng || isEs || isIt || isDe
+    const isFr = c.league.startsWith('fr_')
+    const isNl = c.league.startsWith('nl_')
+    const isEur = isEng || isEs || isIt || isDe || isFr || isNl
     const isJp = c.league.startsWith('jp_')
+    const isKr = c.league.startsWith('kr_')
     const isSa = c.league.startsWith('sa_')
     const isMa = c.league.startsWith('ma_')
     const isBr = c.league.startsWith('br_')
     const isAr = c.league.startsWith('ar_')
-    const isIndo = !isEur && !isJp && !isSa && !isMa && !isBr && !isAr
+    const isIndo = !isEur && !isJp && !isKr && !isSa && !isMa && !isBr && !isAr
     if (regionFilter.value === 'asia' && (isEur || isBr || isAr || isMa)) return false
     if (regionFilter.value === 'europe' && !isEur) return false
     if (regionFilter.value === 'south_america' && !isBr && !isAr) return false

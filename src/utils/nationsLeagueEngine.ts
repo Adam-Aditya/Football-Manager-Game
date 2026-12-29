@@ -8,6 +8,13 @@ import type {
   NationsLeagueDivisionGroup,
 } from '../types/game'
 
+function addWeeksIsoSimple(baseDate: string, weeks: number): string {
+  const [y, m, d] = baseDate.split('-').map(Number)
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1))
+  dt.setUTCDate(dt.getUTCDate() + weeks * 7)
+  return dt.toISOString().slice(0, 10)
+}
+
 function makeRow(teamId: string): InternationalGroupRow {
   return { teamId, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, pts: 0 }
 }
@@ -94,7 +101,7 @@ function buildDivisionGroupMatches(
           groupName: grp.name,
           roundName: `${grp.name} • MD ${mdIdx + 1}`,
           week: w,
-          date: `${seasonYear}-W${String(w).padStart(2, '0')}`,
+          date: addWeeksIsoSimple(`${seasonYear}-08-01`, Math.max(0, w - 1)),
           homeTeamId: h,
           awayTeamId: a,
           played: false,
@@ -464,7 +471,7 @@ export function advanceNationsLeagueTournament(
         isOfficialSeniorMatch: true,
         roundName: `Finals • Semifinal ${i + 1}`,
         week: finalsWeek,
-        date: `${seasonYear + 1}-W${String(finalsWeek).padStart(2, '0')}`,
+        date: addWeeksIsoSimple(`${seasonYear}-08-01`, Math.max(0, finalsWeek - 1)),
         homeTeamId: qfWinners[i * 2]!,
         awayTeamId: qfWinners[i * 2 + 1]!,
         played: false,
@@ -490,7 +497,7 @@ export function advanceNationsLeagueTournament(
       isOfficialSeniorMatch: true,
       roundName: 'Finals • Final',
       week: finWeek,
-      date: `${seasonYear + 1}-W${String(finWeek).padStart(2, '0')}`,
+      date: addWeeksIsoSimple(`${seasonYear}-08-01`, Math.max(0, finWeek - 1)),
       homeTeamId: getWinner(sfs[0]!),
       awayTeamId: getWinner(sfs[1]!),
       played: false,

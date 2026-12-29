@@ -66,6 +66,25 @@ const compOptions: Array<{ id: AwardCategoryKey; label: string }> = [
   { id: 'de_dfb_pokal', label: 'DFB-Pokal' },
   { id: 'de_dfl_supercup', label: 'DFL-Supercup' },
   { id: 'de_u19_nachwuchsliga', label: 'U19 DFB-Nachwuchsliga' },
+  { id: 'fr_ligue_1', label: 'Ligue 1' },
+  { id: 'fr_ligue_2', label: 'Ligue 2' },
+  { id: 'fr_ligue_3', label: 'Ligue 3' },
+  { id: 'fr_national_1', label: 'Championnat National 1' },
+  { id: 'fr_coupe_de_france', label: 'Coupe de France' },
+  { id: 'fr_trophee_des_champions', label: 'Trophée des Champions' },
+  { id: 'fr_national_u19', label: 'Championnat National U19' },
+  { id: 'nl_eredivisie', label: 'Eredivisie' },
+  { id: 'nl_eerste_divisie', label: 'Eerste Divisie' },
+  { id: 'nl_tweede_divisie', label: 'Tweede Divisie' },
+  { id: 'nl_knvb_beker', label: 'KNVB Beker' },
+  { id: 'nl_johan_cruyff_shield', label: 'Johan Cruyff Shield' },
+  { id: 'nl_o21', label: 'O21 Divisie 1' },
+  { id: 'kr_k_league_1', label: 'K League 1' },
+  { id: 'kr_k_league_2', label: 'K League 2' },
+  { id: 'kr_k3_league', label: 'K3 League' },
+  { id: 'kr_k4_league', label: 'K4 League' },
+  { id: 'kr_korea_cup', label: 'Korea Cup' },
+  { id: 'kr_super_cup', label: 'Korean Super Cup' },
   { id: 'sa_pro_league', label: 'Saudi Pro League' },
   { id: 'sa_first_division', label: 'Saudi First Division League' },
   { id: 'sa_kings_cup', label: "King's Cup" },
@@ -117,10 +136,20 @@ watch(
   { immediate: true }
 )
 
+function resolveAwardArchiveKey(comp?: string): AwardCategoryKey {
+  if (!comp) return 'super_league'
+  if (comp === 'kr_k_league_1_final_a' || comp === 'kr_k_league_1_final_b') return 'kr_k_league_1'
+  if (comp === 'fr_national_1_a' || comp === 'fr_national_1_b' || comp === 'fr_national_1_c') return 'fr_national_1'
+  if (comp === 'it_serie_c') return 'it_serie_c_a'
+  return comp as AwardCategoryKey
+}
+
 const effectiveComp = computed(() =>
-  props.hideCompetitionTabs && props.initialCompetition
-    ? props.initialCompetition
-    : selectedComp.value
+  resolveAwardArchiveKey(
+    props.hideCompetitionTabs && props.initialCompetition
+      ? props.initialCompetition
+      : selectedComp.value
+  )
 )
 
 const activeAward = computed(() =>

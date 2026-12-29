@@ -15,6 +15,9 @@ import {
   getItalianSquadSummary,
   getGermanSquadSummary,
   isGermanLeague,
+  isFrenchNonEuLeague,
+  getFrenchLeagueRules,
+  isNonEuFrance,
   isItalyLeague,
   isNonEuItaly,
   isNonEuSpain,
@@ -74,7 +77,7 @@ const emit = defineEmits<{
 
 const store = useGameStore()
 
-const activeTab = ref<0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12>(0)
+const activeTab = ref<0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13>(0)
 const tabNames = ['Skuad Utama', 'Taktik', 'Jadwal Pertandingan', 'Info', 'Staf', 'Trofi Klub', 'Akademi']
 
 const club = computed(() => store.userClub)
@@ -83,8 +86,14 @@ const hasU20Team = computed(() => Boolean(club.value && store.hasU20TeamForClub(
 const hasU19Team = computed(() => Boolean(club.value && store.hasU19TeamForClub(club.value.id)))
 const hasU18Team = computed(() => Boolean(club.value && store.hasU18TeamForClub(club.value.id)))
 const hasBTeam = computed(() => Boolean(club.value && store.hasBTeamForClub(club.value.id)))
+const hasO21Team = computed(() => Boolean(club.value?.hasO21Team && club.value?.o21TeamId))
+const userO21Players = computed(() => {
+  const o21Id = club.value?.o21TeamId
+  if (!o21Id) return []
+  return store.players.filter((p) => p.clubId === o21Id).sort((a, b) => b.overall - a.overall)
+})
 const developmentSquadMeta = computed(() => store.getClubDevelopmentSquadMeta(club.value))
-const activeTabTitle = computed(() => (activeTab.value === 7 ? 'Skuad U21' : activeTab.value === 8 ? 'Skuad U20' : activeTab.value === 11 ? 'Skuad U19' : activeTab.value === 9 ? 'Skuad U18' : activeTab.value === 10 ? 'Skuad B' : activeTab.value === 12 ? 'Transfer' : tabNames[activeTab.value]))
+const activeTabTitle = computed(() => (activeTab.value === 7 ? 'Skuad U21' : activeTab.value === 8 ? 'Skuad U20' : activeTab.value === 11 ? 'Skuad U19' : activeTab.value === 13 ? 'Skuad O21' : activeTab.value === 9 ? 'Skuad U18' : activeTab.value === 10 ? 'Skuad Reserve' : activeTab.value === 12 ? 'Transfer' : tabNames[activeTab.value]))
 const squadCap = computed(() => store.userSquadCap)
 const regSummary = computed(() => getClubRegulationSummary(club.value?.league, store.userSquad))
 const showCupForeignPanel = computed(
@@ -496,7 +505,7 @@ const scheduleRows = computed<ScheduleRow[]>(() => {
     rows.push({
       id: f.id,
       week: f.week,
-      date: calcDate(f.week),
+      date: store.getFixtureExactDate(f),
       isBreak: false,
       competitionName: f.roundName,
       isCup: ['ileague_cup', 'en_fa_cup', 'en_carabao_cup', 'en_community_shield', 'jp_jleague_cup', 'jp_emperors_cup'].includes(f.competition),
@@ -511,7 +520,7 @@ const scheduleRows = computed<ScheduleRow[]>(() => {
     })
   }
 
-  rows.sort((a, b) => a.week - b.week || (a.isCup ? -1 : 1))
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.week - b.week || (a.isCup ? -1 : 1))
 
   return rows.filter((r) => {
     if (scheduleFilter.value === 'league') return !r.isBreak && r.isLeague
@@ -712,11 +721,6 @@ function nextTab() {
         :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 8 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
       >Skuad U20</button>
       <button
-        v-if="hasU19Team"
-        @click="activeTab = 11"
-        :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 11 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
-      >Skuad U19</button>
-      <button
         v-if="hasU18Team"
         @click="activeTab = 9"
         :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 9 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
@@ -725,7 +729,17 @@ function nextTab() {
         v-if="hasBTeam"
         @click="activeTab = 10"
         :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 10 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
-      >Skuad B</button>
+      >Skuad Reserve</button>
+      <button
+        v-if="hasU19Team"
+        @click="activeTab = 11"
+        :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 11 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
+      >Skuad U19</button>
+      <button
+        v-if="hasO21Team"
+        @click="activeTab = 13"
+        :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 13 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
+      >Skuad O21</button>
       <button
         @click="activeTab = 2"
         :class="['px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap', activeTab === 2 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200']"
@@ -1308,6 +1322,24 @@ function nextTab() {
             Homegrown (HG): {{ getGermanSquadSummary(club, store.players)!.homegrownTotal }}/{{ getGermanSquadSummary(club, store.players)!.minHomegrownTotal }} (Klub {{ getGermanSquadSummary(club, store.players)!.clubTrainedCount }}/{{ getGermanSquadSummary(club, store.players)!.minClubTrained }} • Asosiasi {{ getGermanSquadSummary(club, store.players)!.associationTrainedCount }}/{{ getGermanSquadSummary(club, store.players)!.minAssociationTrained }})
           </span>
         </div>
+        <div
+          v-if="isFrenchNonEuLeague(club?.league) && getFrenchLeagueRules(club?.league)"
+          class="p-3 rounded-xl bg-[#111927] border border-slate-800 flex flex-wrap items-center gap-2 text-xs"
+        >
+          <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold">
+            Regulasi LFP ({{ club?.league === 'fr_ligue_1' ? 'Ligue 1' : 'Ligue 2' }})
+          </span>
+          <span
+            :class="[
+              'px-2 py-0.5 rounded font-semibold border',
+              store.userSquad.filter((p) => isNonEuFrance(p)).length <= getFrenchLeagueRules(club?.league)!.maxNonEuSquad
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                : 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+            ]"
+          >
+            Pemain Non-EU: {{ store.userSquad.filter((p) => isNonEuFrance(p)).length }}/{{ getFrenchLeagueRules(club?.league)!.maxNonEuSquad }} (EU/EEA & Cotonou Bebas)
+          </span>
+        </div>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <!-- Interactive Tactical Pitch -->
           <div class="lg:col-span-6 bg-[#111927] border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-between gap-3">
@@ -1616,7 +1648,7 @@ function nextTab() {
               <div>
                 <div class="text-slate-400 text-[10px]">Fasilitas Latihan (Perkembangan Skuad)</div>
                 <div class="text-base text-amber-400 tracking-widest mt-0.5">
-                  {{ '★'.repeat(club.trainingFacilities ?? 2) }}<span class="text-slate-700">{{ '☆'.repeat(5 - (club.trainingFacilities ?? 2)) }}</span>
+                  {{ '★'.repeat(Math.min(5, Math.max(0, Math.round(club.trainingFacilities ?? 2)))) }}<span class="text-slate-700">{{ '☆'.repeat(5 - Math.min(5, Math.max(0, Math.round(club.trainingFacilities ?? 2)))) }}</span>
                 </div>
                 <div v-if="(club.trainingFacilities ?? 2) < 5" class="text-[10px] text-slate-400 mt-0.5">
                   Biaya Upgrade: <strong class="text-amber-300">{{ formatMoney(store.getFacilityUpgradeCost('training', club.trainingFacilities ?? 2), store.currency) }}</strong>
@@ -1660,7 +1692,7 @@ function nextTab() {
               <div>
                 <div class="text-slate-400 text-[10px]">Fasilitas Akademi (Kualitas Regen Muda)</div>
                 <div class="text-base text-emerald-400 tracking-widest mt-0.5">
-                  {{ '★'.repeat(club.youthAcademy ?? 2) }}<span class="text-slate-700">{{ '☆'.repeat(5 - (club.youthAcademy ?? 2)) }}</span>
+                  {{ '★'.repeat(Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}<span class="text-slate-700">{{ '☆'.repeat(5 - Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}</span>
                 </div>
                 <div v-if="(club.youthAcademy ?? 2) < 5" class="text-[10px] text-slate-400 mt-0.5">
                   Biaya Upgrade: <strong class="text-emerald-300">{{ formatMoney(store.getFacilityUpgradeCost('academy', club.youthAcademy ?? 2), store.currency) }}</strong>
@@ -1771,7 +1803,7 @@ function nextTab() {
             <div>
               Fasilitas Akademi:
               <span class="text-emerald-400 tracking-wider ml-1">
-                {{ '★'.repeat(club.youthAcademy ?? 2) }}<span class="text-slate-700">{{ '☆'.repeat(5 - (club.youthAcademy ?? 2)) }}</span>
+                {{ '★'.repeat(Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}<span class="text-slate-700">{{ '☆'.repeat(5 - Math.min(5, Math.max(0, Math.round(club.youthAcademy ?? 2)))) }}</span>
               </span>
             </div>
           </div>
@@ -1970,6 +2002,36 @@ function nextTab() {
       </template>
 
       <!-- ==================== TAB 12: SKUAD U19 (U19 DFB-NACHWUCHSLIGA) ==================== -->
+      <template v-else-if="activeTab === 13">
+        <div class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">{{ club?.name }} O21 ({{ userO21Players.length }} Pemain)</h3>
+              <p class="text-[11px] text-slate-400">O21 Divisie 1 (Najaarscompetitie & Voorjaarscompetitie) • Status Development</p>
+            </div>
+            <span class="px-2 py-1 rounded border border-orange-500/40 bg-orange-500/15 text-orange-300 text-[10px] font-bold">O21</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-900 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+                <tr><th class="py-2.5 px-3">XI / Sub</th><th class="py-2.5 px-3">No</th><th class="py-2.5 px-3">Nama Pemain</th><th class="py-2.5 px-3">Pos & Role</th><th class="py-2.5 px-3 text-center">Umur</th><th class="py-2.5 px-3 text-center">OVR</th><th class="py-2.5 px-3 text-right">Nilai Pasar</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr v-for="p in userO21Players" :key="p.id" @click="emit('viewPlayer', p.id)" class="hover:bg-slate-800/40 cursor-pointer">
+                  <td class="py-2 px-3">{{ p.isStarter ? 'XI' : p.isBench ? 'Sub' : '-' }}</td>
+                  <td class="py-2 px-3 font-mono text-slate-400">#{{ p.squadNumber }}</td>
+                  <td class="py-2 px-3"><div class="flex items-center gap-2"><CountryFlag :country="p.nationality" size="xs" /><span class="font-semibold text-white">{{ p.name }}</span></div></td>
+                  <td class="py-2 px-3">{{ p.position }} • {{ p.role }}</td>
+                  <td class="py-2 px-3 text-center">{{ p.age }}</td>
+                  <td class="py-2 px-3 text-center font-bold text-amber-300">{{ p.overall }}</td>
+                  <td class="py-2 px-3 text-right text-emerald-300">{{ formatMoney(p.marketValueIdr) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+
       <template v-else-if="activeTab === 11">
         <div class="bg-[#111927] border border-slate-800 rounded-xl p-4 space-y-3">
           <div class="flex items-center justify-between">

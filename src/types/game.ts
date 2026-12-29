@@ -49,6 +49,19 @@ export type LeagueTier =
   | 'de_2_bundesliga'
   | 'de_3_liga'
   | 'de_u19_nachwuchsliga'
+  | 'fr_ligue_1'
+  | 'fr_ligue_2'
+  | 'fr_ligue_3'
+  | 'fr_national_1'
+  | 'fr_national_u19'
+  | 'nl_eredivisie'
+  | 'nl_eerste_divisie'
+  | 'nl_tweede_divisie'
+  | 'nl_o21'
+  | 'kr_k_league_1'
+  | 'kr_k_league_2'
+  | 'kr_k3_league'
+  | 'kr_k4_league'
   | 'sa_pro_league'
   | 'sa_first_division'
   | 'ma_botola_pro'
@@ -60,6 +73,7 @@ export type LeagueTier =
 export type ChampionshipGroup = 'Barat' | 'Timur'
 export type NusantaraGroup = 'Grup A' | 'Grup B' | 'Grup C'
 export type TakamadoGroup = 'East' | 'West'
+export type FrenchU19GroupKey = 'Grup A' | 'Grup B' | 'Grup C' | 'Grup D'
 
 export type CurrencyCode = 'IDR' | 'EUR'
 
@@ -247,6 +261,9 @@ export interface PlayerAchievement {
   season: string
   category: AchievementCategory
   kind: 'trophy' | 'individual' | 'negative'
+  winDate?: string
+  isInternational?: boolean
+  countryCode?: string
 }
 
 export type InjuryCause = 'Pertandingan' | 'Latihan' | 'Sakit'
@@ -369,6 +386,7 @@ export interface ClubTrophy {
   isOfficial: boolean
   count: number
   seasons: string[]
+  lastWinDate?: string
 }
 
 export interface ClubSeasonHistoryEntry {
@@ -392,7 +410,7 @@ export interface Club {
   capacity: number
   league: LeagueTier
   clubStatus: ClubStatus
-  group?: ChampionshipGroup | NusantaraGroup | TakamadoGroup
+  group?: ChampionshipGroup | NusantaraGroup | TakamadoGroup | FrenchU19GroupKey
   reputation: number // 1-100
   primaryColor: string
   secondaryColor: string
@@ -424,8 +442,12 @@ export interface Club {
   u20TeamId?: string
   hasU18Team?: boolean
   u18TeamId?: string
+  hasU19Team?: boolean
+  u19TeamId?: string
   hasBTeam?: boolean
   bTeamId?: string
+  hasO21Team?: boolean
+  o21TeamId?: string
   isReserveTeam?: boolean
   parentClubId?: string
   nonEuSignedThisSeason?: number
@@ -554,6 +576,41 @@ export type CompetitionType =
   | 'de_u19_c'
   | 'de_u19_d'
   | 'de_u19_ko'
+  | 'fr_ligue_1'
+  | 'fr_ligue_2'
+  | 'fr_ligue_3'
+  | 'fr_national_1_a'
+  | 'fr_national_1_b'
+  | 'fr_national_1_c'
+  | 'fr_ligue_2_playoff'
+  | 'fr_barrage_1_2'
+  | 'fr_barrage_2_3'
+  | 'fr_coupe_de_france'
+  | 'fr_trophee_des_champions'
+  | 'fr_u19_a'
+  | 'fr_u19_b'
+  | 'fr_u19_c'
+  | 'fr_u19_d'
+  | 'fr_u19_ko'
+  | 'nl_eredivisie'
+  | 'nl_eerste_divisie'
+  | 'nl_tweede_divisie'
+  | 'nl_na_competitie'
+  | 'nl_jong_playoff'
+  | 'nl_knvb_beker'
+  | 'nl_johan_cruyff_shield'
+  | 'nl_o21_fall'
+  | 'nl_o21_spring'
+  | 'nl_o21_final'
+  | 'kr_k_league_1'
+  | 'kr_k_league_1_final_a'
+  | 'kr_k_league_1_final_b'
+  | 'kr_k_league_2'
+  | 'kr_k3_league'
+  | 'kr_k4_league'
+  | 'kr_playoff'
+  | 'kr_korea_cup'
+  | 'kr_super_cup'
   | 'friendly'
 
 export type EnglishCupKey = 'en_fa_cup' | 'en_carabao_cup' | 'en_community_shield'
@@ -1009,6 +1066,76 @@ export interface GermanU19State {
   runnerUpClubId: string | null
 }
 
+export interface FrenchCupTie {
+  id: string
+  cupKey: 'fr_coupe_de_france' | 'fr_trophee_des_champions'
+  roundKey: string
+  roundLabel: string
+  week: number
+  isMidweek: boolean
+  isNeutralVenue?: boolean
+  homeClubId: string
+  awayClubId: string
+  fixtureId?: string
+  winnerClubId?: string
+}
+
+export interface FrenchCupCompetitionState {
+  ties: FrenchCupTie[]
+  championClubId: string | null
+  runnerUpClubId: string | null
+  currentRoundKey: string
+  byeClubIds?: string[]
+  remainingIds?: string[]
+}
+
+export interface FrenchCupsState {
+  coupeDeFrance: FrenchCupCompetitionState
+  tropheeDesChampions: FrenchCupCompetitionState
+}
+
+export interface FrenchPlayoffBracket {
+  ligue2PrelimCreated: boolean
+  ligue2FinalCreated: boolean
+  barrage12Created: boolean
+  barrage23Created: boolean
+  ligue2PrelimId?: string
+  ligue2PrelimWinnerId?: string
+  ligue2FinalId?: string
+  ligue2WinnerId?: string
+  barrage12Leg1Id?: string
+  barrage12Leg2Id?: string
+  barrage12WinnerId?: string
+  barrage23Leg1Id?: string
+  barrage23Leg2Id?: string
+  barrage23WinnerId?: string
+}
+
+export interface FrenchU19Group {
+  groupKey: FrenchU19GroupKey
+  competition: 'fr_u19_a' | 'fr_u19_b' | 'fr_u19_c' | 'fr_u19_d'
+  clubIds: string[]
+}
+
+export interface FrenchU19Tie {
+  id: string
+  roundKey: 'qf' | 'sf' | 'final'
+  roundLabel: string
+  week: number
+  homeClubId: string
+  awayClubId: string
+  fixtureId?: string
+  winnerClubId?: string | null
+}
+
+export interface FrenchU19State {
+  groups: FrenchU19Group[]
+  knockoutCreated: boolean
+  ties: FrenchU19Tie[]
+  championClubId: string | null
+  runnerUpClubId: string | null
+}
+
 export interface ItalianCupsState {
   coppaItalia: ItalianCupCompetitionState
   supercoppa: ItalianCupCompetitionState
@@ -1215,6 +1342,14 @@ export interface NationalTeam {
   primaryColor: string
   secondaryColor: string
   calledPlayerIds: string[]
+  u20CalledPlayerIds?: string[]
+  u17CalledPlayerIds?: string[]
+  seniorSquadUpdatedLabel?: string
+  u20SquadUpdatedLabel?: string
+  u17SquadUpdatedLabel?: string
+  seniorSquadLastSyncKey?: string
+  u20SquadLastSyncKey?: string
+  u17SquadLastSyncKey?: string
   managerName?: string | null
   vacancyReason?: VacancyReason
 }
@@ -1346,6 +1481,25 @@ export type AwardCategoryKey =
   | 'de_dfb_pokal'
   | 'de_dfl_supercup'
   | 'de_u19_nachwuchsliga'
+  | 'fr_ligue_1'
+  | 'fr_ligue_2'
+  | 'fr_ligue_3'
+  | 'fr_national_1'
+  | 'fr_coupe_de_france'
+  | 'fr_trophee_des_champions'
+  | 'fr_national_u19'
+  | 'nl_eredivisie'
+  | 'nl_eerste_divisie'
+  | 'nl_tweede_divisie'
+  | 'nl_knvb_beker'
+  | 'nl_johan_cruyff_shield'
+  | 'nl_o21'
+  | 'kr_k_league_1'
+  | 'kr_k_league_2'
+  | 'kr_k3_league'
+  | 'kr_k4_league'
+  | 'kr_korea_cup'
+  | 'kr_super_cup'
 
 export interface AwardPlayerEntry {
   playerId: string
@@ -1678,11 +1832,61 @@ export interface WcQualificationCycleState {
   final48QualifiedIds: string[]
 }
 
+export interface IntlTournamentAwardPlayerEntry {
+  playerId: string
+  playerName: string
+  teamId: string
+  teamName: string
+  teamIsoCode?: string
+  clubId: string | null
+  clubName: string
+  position: PositionCode
+  age: number
+  value: number
+  avgRating: number
+  apps: number
+  goals: number
+  assists: number
+  cleanSheets: number
+}
+
+export interface IntlTournamentTopXIEntry {
+  slotLabel: string
+  playerId: string
+  playerName: string
+  teamId: string
+  teamName: string
+  teamIsoCode?: string
+  clubId: string | null
+  clubName: string
+  position: PositionCode
+  avgRating: number
+  goals: number
+  assists: number
+}
+
+export interface IntlTournamentSeasonAward {
+  tournamentId: string
+  tournamentName: string
+  season: string
+  cycleYear: number
+  ageGroup: 'Senior' | 'U20' | 'U17'
+  championTeamId: string
+  championName: string
+  topScorer: IntlTournamentAwardPlayerEntry | null
+  topAssist: IntlTournamentAwardPlayerEntry | null
+  bestPlayer: IntlTournamentAwardPlayerEntry | null
+  bestGoalkeeper: IntlTournamentAwardPlayerEntry | null
+  bestU23?: IntlTournamentAwardPlayerEntry | null
+  topXI: IntlTournamentTopXIEntry[]
+}
+
 export interface InternationalSystemState {
   cycleYear: number
   tournaments: InternationalTournamentState[]
   friendlyMatches: InternationalMatch[]
   championsHistory: InternationalChampionRecord[]
+  tournamentAwards?: IntlTournamentSeasonAward[]
   notifiedBreakWeeks: number[]
   wcQualification?: WcQualificationCycleState
   uefaNationsLeagueTiers?: Record<string, 'A' | 'B' | 'C' | 'D'>

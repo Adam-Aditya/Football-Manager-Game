@@ -692,6 +692,35 @@ function countCategory(cat: AchievementCategory): number {
   return (player.value?.achievements ?? []).filter((a) => a.category === cat).length
 }
 
+function resolveAchievementCountry(ach: {
+  clubId: string | null
+  clubName: string
+  title: string
+  category: string
+  isInternational?: boolean
+  countryCode?: string
+}): string | null {
+  if (ach.clubId && store.clubMap[ach.clubId]) return null
+  if (ach.countryCode) return ach.countryCode
+  const ntMatch = store.nationalTeams.find(
+    (n) =>
+      (ach.clubId && n.id === ach.clubId) ||
+      n.name.toLowerCase() === ach.clubName.trim().toLowerCase() ||
+      n.nationality.toLowerCase() === ach.clubName.trim().toLowerCase()
+  )
+  if (ntMatch) return ntMatch.isoCode || ntMatch.nationality || ntMatch.name
+  if (
+    ach.isInternational ||
+    ach.category === 'Tim Nasional' ||
+    /(FIFA|World Cup|U-20|U-17|Asian Cup|UEFA Euro|Nations League|Copa América|Gold Cup|Africa Cup|AFCON|OFC Nations)/i.test(
+      ach.title
+    )
+  ) {
+    return ach.clubName
+  }
+  return null
+}
+
 const filteredAchievements = computed(() => {
   const list = player.value?.achievements ?? []
   if (achievementFilter.value === 'all') return list
@@ -1704,7 +1733,16 @@ function handleTalk(topic: 'praise' | 'warn' | 'contract') {
                     {{ ach.title }}
                   </td>
                   <td class="py-2.5 px-3 flex items-center gap-2 text-slate-300">
-                    <ClubBadge :club="ach.clubId ? store.clubMap[ach.clubId] : null" size="xs" />
+                    <CountryFlag
+                      v-if="resolveAchievementCountry(ach)"
+                      :country="resolveAchievementCountry(ach)!"
+                      size="xs"
+                    />
+                    <ClubBadge
+                      v-else
+                      :club="ach.clubId ? store.clubMap[ach.clubId] : null"
+                      size="xs"
+                    />
                     {{ ach.clubName }}
                   </td>
                   <td class="py-2.5 px-3 text-right text-slate-400">{{ ach.season }}</td>

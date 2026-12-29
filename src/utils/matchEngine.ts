@@ -160,6 +160,7 @@ export function simulateMatch(
   allPlayers: Player[],
   options?: {
     allowExtraTimeAndPenalties?: boolean
+    directPenaltiesOnDraw?: boolean
     aggregateHomeAdvantageBeforeMatch?: number // e.g., leg1 away goals diff if 2-legged
     managerLicenseBonusClubId?: string
     managerLicenseBonus?: number
@@ -372,7 +373,31 @@ export function simulateMatch(
   const aggregateDiff = (options?.aggregateHomeAdvantageBeforeMatch ?? 0) + (homeGoals - awayGoals)
 
   if (options?.allowExtraTimeAndPenalties && aggregateDiff === 0) {
-    wentToExtraTime = true
+    if (options.directPenaltiesOnDraw) {
+      wentToPenalties = true
+      let hp = 0
+      let ap = 0
+      for (let round = 0; round < 5; round++) {
+        if (Math.random() < 0.78) hp += 1
+        if (Math.random() < 0.78) ap += 1
+      }
+      while (hp === ap) {
+        const hHit = Math.random() < 0.75
+        const aHit = Math.random() < 0.75
+        if (hHit) hp += 1
+        if (aHit) ap += 1
+      }
+      homePenalties = hp
+      awayPenalties = ap
+      events.push({
+        minute: 90,
+        extraTime: false,
+        type: 'pen_goal',
+        clubId: hp > ap ? homeClub.id : awayClub.id,
+        text: `Skor 90' imbang! Adu Penalti berakhir ${hp} - ${ap}! ${hp > ap ? homeClub.name : awayClub.name} lolos!`,
+      })
+    } else {
+      wentToExtraTime = true
     events.push({
       minute: 90,
       extraTime: true,
@@ -425,6 +450,7 @@ export function simulateMatch(
         clubId: hp > ap ? homeClub.id : awayClub.id,
         text: `Adu Penalti berakhir ${hp} - ${ap}! ${hp > ap ? homeClub.name : awayClub.name} keluar sebagai pemenang!`,
       })
+    }
     }
   }
 

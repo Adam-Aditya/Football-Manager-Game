@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useGameStore } from '../stores/gameStore'
 import type { Club, LeagueTier, NationalTeam } from '../types/game'
-import { formatClubStatus, formatCompactCurrency, formatMoney, getLeagueLabel } from '../utils/formatters'
+import { formatCompetitionStatusLabel, formatCompactCurrency, formatMoney, getClubStatusBadgeLabel, getLeagueLabel } from '../utils/formatters'
 import ClubBadge from './ClubBadge.vue'
 import CountryFlag from './CountryFlag.vue'
 import {
@@ -20,6 +20,7 @@ import {
 const emit = defineEmits<{
   (e: 'hired'): void
   (e: 'viewClub', clubId: string): void
+  (e: 'viewNation', nationalTeamId: string): void
   (e: 'openInbox'): void
 }>()
 
@@ -48,28 +49,36 @@ watch(filterTab, (tab) => {
 
 const licenseOrder: Record<'C' | 'B' | 'A' | 'Pro', number> = { C: 1, B: 2, A: 3, Pro: 4 }
 
-const DEVELOPMENT_LEAGUES = new Set<LeagueTier>([
-  'en_premier_league_2',
-  'id_epa_one_u20',
-  'jp_prince_takamado_u18',
-  'br_cbf_u20',
-  'it_primavera_1',
-  'de_u19_nachwuchsliga',
-])
-
 function getClubCountry(club: Club): { code: string; label: string } {
   if (club.league.startsWith('en_')) return { code: 'England', label: 'Inggris' }
   if (club.league.startsWith('es_')) return { code: 'Spain', label: 'Spanyol' }
   if (club.league.startsWith('it_')) return { code: 'Italy', label: 'Italia' }
   if (club.league.startsWith('de_')) return { code: 'Germany', label: 'Jerman' }
+  if (club.league.startsWith('fr_')) return { code: 'France', label: 'Prancis' }
+  if (club.league.startsWith('nl_')) return { code: 'Netherlands', label: 'Belanda' }
   if (club.league.startsWith('jp_')) return { code: 'Japan', label: 'Jepang' }
+  if (club.league.startsWith('kr_')) return { code: 'South Korea', label: 'Korea Selatan' }
+  if (club.league.startsWith('sa_')) return { code: 'Saudi Arabia', label: 'Arab Saudi' }
+  if (club.league.startsWith('ma_')) return { code: 'Morocco', label: 'Maroko' }
   if (club.league.startsWith('br_')) return { code: 'Brazil', label: 'Brasil' }
+  if (club.league.startsWith('ar_')) return { code: 'Argentina', label: 'Argentina' }
   return { code: 'Indonesia', label: 'Indonesia' }
 }
 
 function getCompetitionStatusBadge(club: Club): 'Profesional' | 'Semi-Profesional' | 'Development' {
-  if (club.isReserveTeam || DEVELOPMENT_LEAGUES.has(club.league)) return 'Development'
-  return formatClubStatus(club.clubStatus) === 'Profesional' ? 'Profesional' : 'Semi-Profesional'
+  const status = formatCompetitionStatusLabel(getClubStatusBadgeLabel(club))
+  if (status === 'Development') return 'Development'
+  return status === 'Profesional' ? 'Profesional' : 'Semi-Profesional'
+}
+
+function resolveNationalTeamId(row: JobRow): string | null {
+  if (row.nation) return row.nation.id
+  const codeLower = row.countryCode.toLowerCase()
+  const labelLower = row.countryLabel.toLowerCase()
+  const match = store.nationalTeams.find(
+    (n) => n.nationality.toLowerCase() === codeLower || n.name.toLowerCase() === labelLower
+  )
+  return match?.id ?? null
 }
 
 const openClubVacancies = computed(() =>
@@ -370,17 +379,29 @@ function advanceTimeForReply() {
                     <div class="text-[10px] text-amber-400/90 font-semibold">Lowong • {{ row.vacancyReason }}</div>
                   </div>
                 </button>
-                <div v-else-if="row.nation" class="flex items-center gap-2.5">
+                <button
+                  v-else-if="row.nation"
+                  @click="emit('viewNation', row.nation.id)"
+                  class="flex items-center gap-2.5 text-left hover:text-emerald-400 cursor-pointer group"
+                >
                   <CountryFlag :country="row.nation.nationality" size="md" />
                   <div>
-                    <div class="font-bold text-white">{{ row.name }}</div>
+                    <div class="font-bold text-white group-hover:text-emerald-400 group-hover:underline">{{ row.name }}</div>
                     <div class="text-[10px] text-amber-400/90 font-semibold">Lowong • {{ row.vacancyReason }}</div>
                   </div>
-                </div>
+                </button>
               </td>
 
               <td class="py-3 px-3">
-                <div class="inline-flex items-center gap-1.5 text-slate-200 font-medium">
+                <button
+                  v-if="resolveNationalTeamId(row)"
+                  @click="emit('viewNation', resolveNationalTeamId(row)!)"
+                  class="inline-flex items-center gap-1.5 text-slate-200 font-medium hover:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  <CountryFlag :country="row.countryCode" size="sm" />
+                  <span>{{ row.countryLabel }}</span>
+                </button>
+                <div v-else class="inline-flex items-center gap-1.5 text-slate-200 font-medium">
                   <CountryFlag :country="row.countryCode" size="sm" />
                   <span>{{ row.countryLabel }}</span>
                 </div>

@@ -46,10 +46,13 @@ const CONTINENT_META: Record<string, ContinentMeta> = {
 const COUNTRY_META: Record<string, CountryMeta> = {
   indonesia: { id: 'indonesia', continentId: 'asia', name: 'Indonesia', flagCountry: 'Indonesia' },
   japan: { id: 'japan', continentId: 'asia', name: 'Jepang', flagCountry: 'Japan' },
+  south_korea: { id: 'south_korea', continentId: 'asia', name: 'Korea Selatan', flagCountry: 'South Korea' },
   england: { id: 'england', continentId: 'europe', name: 'Inggris', flagCountry: 'England' },
   spain: { id: 'spain', continentId: 'europe', name: 'Spanyol', flagCountry: 'Spain' },
   italy: { id: 'italy', continentId: 'europe', name: 'Italia', flagCountry: 'Italy' },
   germany: { id: 'germany', continentId: 'europe', name: 'Jerman', flagCountry: 'Germany' },
+  france: { id: 'france', continentId: 'europe', name: 'Prancis', flagCountry: 'France' },
+  netherlands: { id: 'netherlands', continentId: 'europe', name: 'Belanda', flagCountry: 'Netherlands' },
   brazil: { id: 'brazil', continentId: 'south_america', name: 'Brasil', flagCountry: 'Brazil' },
   argentina: { id: 'argentina', continentId: 'south_america', name: 'Argentina', flagCountry: 'Argentina' },
   saudi_arabia: { id: 'saudi_arabia', continentId: 'asia', name: 'Arab Saudi', flagCountry: 'Saudi Arabia' },
@@ -61,12 +64,27 @@ function getCountryIdForLeague(league: LeagueTier): string {
   if (league.startsWith('es_')) return 'spain'
   if (league.startsWith('it_')) return 'italy'
   if (league.startsWith('de_')) return 'germany'
+  if (league.startsWith('fr_')) return 'france'
+  if (league.startsWith('nl_')) return 'netherlands'
   if (league.startsWith('jp_')) return 'japan'
+  if (league.startsWith('kr_')) return 'south_korea'
   if (league.startsWith('br_')) return 'brazil'
   if (league.startsWith('ar_')) return 'argentina'
   if (league.startsWith('sa_')) return 'saudi_arabia'
   if (league.startsWith('ma_')) return 'morocco'
   return 'indonesia'
+}
+
+function getPickerCompetitionKey(league: LeagueTier): string {
+  if (league === 'it_serie_c_a' || league === 'it_serie_c_b' || league === 'it_serie_c_c') {
+    return 'it_serie_c'
+  }
+  return league
+}
+
+function getPickerCompetitionLabel(key: string): string {
+  if (key === 'it_serie_c') return 'Serie C'
+  return getLeagueLabel(key as LeagueTier)
 }
 
 function getContinentIdForCountry(countryId: string): string {
@@ -76,7 +94,8 @@ function getContinentIdForCountry(countryId: string): string {
 const currentStep = ref<WizardStep>(1)
 const selectedContinentId = ref<string | null>(null)
 const selectedCountryId = ref<string | null>(null)
-const selectedLeagueId = ref<LeagueTier | null>(null)
+const selectedLeagueId = ref<string | null>(null)
+const selectedSerieCGroup = ref<'all' | 'it_serie_c_a' | 'it_serie_c_b' | 'it_serie_c_c'>('all')
 const selectedClubId = ref<string | null>(null)
 
 const stepSubtitles: Record<WizardStep, string> = {
@@ -114,14 +133,14 @@ const availableContinents = computed(() => {
 
 const availableCountries = computed(() => {
   if (!selectedContinentId.value) return []
-  const leagueSets = new Map<string, Set<LeagueTier>>()
+  const leagueSets = new Map<string, Set<string>>()
   const clubCounts = new Map<string, number>()
 
   for (const club of props.clubs) {
     const countryId = getCountryIdForLeague(club.league)
     if (getContinentIdForCountry(countryId) !== selectedContinentId.value) continue
     if (!leagueSets.has(countryId)) leagueSets.set(countryId, new Set())
-    leagueSets.get(countryId)!.add(club.league)
+    leagueSets.get(countryId)!.add(getPickerCompetitionKey(club.league))
     clubCounts.set(countryId, (clubCounts.get(countryId) ?? 0) + 1)
   }
 
@@ -137,24 +156,25 @@ const availableCountries = computed(() => {
 
 const availableCompetitions = computed(() => {
   if (!selectedCountryId.value) return []
-  const leagueMap = new Map<LeagueTier, { clubs: Club[]; statusLabel: string }>()
+  const leagueMap = new Map<string, { clubs: Club[]; statusLabel: string }>()
 
   for (const club of props.clubs) {
     if (getCountryIdForLeague(club.league) !== selectedCountryId.value) continue
-    let entry = leagueMap.get(club.league)
+    const compKey = getPickerCompetitionKey(club.league)
+    let entry = leagueMap.get(compKey)
     if (!entry) {
       const statusLabel = isDevelopmentLeague(club.league)
         ? 'Development'
         : formatClubStatus(club.clubStatus)
       entry = { clubs: [], statusLabel }
-      leagueMap.set(club.league, entry)
+      leagueMap.set(compKey, entry)
     }
     entry.clubs.push(club)
   }
 
   return Array.from(leagueMap.entries()).map(([id, info], idx) => ({
     id,
-    name: getLeagueLabel(id),
+    name: getPickerCompetitionLabel(id),
     tierOrder: idx + 1,
     clubCount: info.clubs.length,
     statusLabel: info.statusLabel,
@@ -164,7 +184,13 @@ const availableCompetitions = computed(() => {
 
 const availableClubs = computed(() => {
   if (!selectedLeagueId.value) return []
-  return props.clubs.filter((c) => c.league === selectedLeagueId.value)
+  return props.clubs.filter((c) => {
+    if (getPickerCompetitionKey(c.league) !== selectedLeagueId.value) return false
+    if (selectedLeagueId.value === 'it_serie_c' && selectedSerieCGroup.value !== 'all') {
+      return c.league === selectedSerieCGroup.value
+    }
+    return true
+  })
 })
 
 const chevronSteps = computed(() => [
@@ -183,7 +209,7 @@ const chevronSteps = computed(() => [
   {
     step: 3 as WizardStep,
     label: 'Kompetisi',
-    value: selectedLeagueId.value ? getLeagueLabel(selectedLeagueId.value) : null,
+    value: selectedLeagueId.value ? getPickerCompetitionLabel(selectedLeagueId.value) : null,
     enabled: Boolean(selectedCountryId.value),
   },
   {
@@ -213,9 +239,10 @@ function selectCountry(countryId: string) {
   currentStep.value = 3
 }
 
-function selectCompetition(leagueId: LeagueTier) {
+function selectCompetition(leagueId: string) {
   if (selectedLeagueId.value !== leagueId) {
     selectedLeagueId.value = leagueId
+    selectedSerieCGroup.value = 'all'
     selectedClubId.value = null
   }
   currentStep.value = 4
@@ -253,6 +280,7 @@ function pickRandomTeam() {
   if (competitions.length === 0) return
   const randComp = competitions[Math.floor(Math.random() * competitions.length)]!
   selectedLeagueId.value = randComp.id
+  selectedSerieCGroup.value = 'all'
 
   const clubs = availableClubs.value
   if (clubs.length === 0) return
@@ -466,10 +494,24 @@ function handleConfirm() {
       </div>
 
       <!-- Step 4: Tim Klub -->
-      <div
-        v-else
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5"
-      >
+      <div v-else class="space-y-3.5">
+        <div v-if="selectedLeagueId === 'it_serie_c'" class="flex flex-wrap items-center gap-2">
+          <button
+            v-for="gf in ([{ id: 'all', l: 'Semua (60)' }, { id: 'it_serie_c_a', l: 'Girone A (20)' }, { id: 'it_serie_c_b', l: 'Girone B (20)' }, { id: 'it_serie_c_c', l: 'Girone C (20)' }] as const)"
+            :key="gf.id"
+            type="button"
+            @click="selectedSerieCGroup = gf.id"
+            :class="[
+              'px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer',
+              selectedSerieCGroup === gf.id
+                ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                : 'bg-[#0d172a] border-[#1b2d4d] text-slate-400 hover:text-slate-200',
+            ]"
+          >
+            {{ gf.l }}
+          </button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
         <button
           type="button"
           @click="goPreviousStep"
@@ -505,6 +547,7 @@ function handleConfirm() {
             <Check class="w-3 h-3 stroke-[3]" />
           </span>
         </button>
+        </div>
       </div>
     </main>
 

@@ -353,6 +353,32 @@ export function getLeagueLabel(league: LeagueTier): string {
       return '3. Liga'
     case 'de_u19_nachwuchsliga':
       return 'U19 DFB-Nachwuchsliga'
+    case 'fr_ligue_1':
+      return 'Ligue 1'
+    case 'fr_ligue_2':
+      return 'Ligue 2'
+    case 'fr_ligue_3':
+      return 'Ligue 3'
+    case 'fr_national_1':
+      return 'Championnat National 1'
+    case 'fr_national_u19':
+      return 'Championnat National U19'
+    case 'nl_eredivisie':
+      return 'Eredivisie'
+    case 'nl_eerste_divisie':
+      return 'Eerste Divisie'
+    case 'nl_tweede_divisie':
+      return 'Tweede Divisie'
+    case 'nl_o21':
+      return 'O21 Divisie 1'
+    case 'kr_k_league_1':
+      return 'K League 1'
+    case 'kr_k_league_2':
+      return 'K League 2'
+    case 'kr_k3_league':
+      return 'K3 League'
+    case 'kr_k4_league':
+      return 'K4 League'
     case 'sa_pro_league':
       return 'Saudi Pro League'
     case 'sa_first_division':
@@ -376,6 +402,16 @@ export function formatClubStatus(status?: string | null): 'Profesional' | 'Semi-
   return 'Semi-Profesional'
 }
 
+export function formatCompetitionStatusLabel(
+  status?: string | null
+): 'Profesional' | 'Semi-Profesional' | 'Development' | 'Amatir' {
+  const norm = (status ?? '').trim().toLowerCase()
+  if (norm === 'pro' || norm === 'profesional' || norm === 'professional') return 'Profesional'
+  if (norm === 'development') return 'Development'
+  if (norm === 'amatir' || norm === 'amateur') return 'Amatir'
+  return 'Semi-Profesional'
+}
+
 export function getClubStatusBadgeLabel(club?: {
   clubStatus?: string | null
   league?: LeagueTier | null
@@ -394,6 +430,8 @@ export function getClubStatusBadgeLabel(club?: {
       club.league === 'br_cbf_u20' ||
       club.league === 'it_primavera_1' ||
       club.league === 'de_u19_nachwuchsliga' ||
+      club.league === 'fr_national_u19' ||
+      club.league === 'nl_o21' ||
       club.league === 'ar_proyeccion')
   ) {
     return 'Development'
